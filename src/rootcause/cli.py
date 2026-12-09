@@ -20,6 +20,7 @@ from rootcause.scenarios import available_scenarios, load_scenario
 
 DEFAULT_SCENARIO = "checkout_db_pool"
 AGENTS = ("commander", "logs", "metrics", "deploys")
+REPORT_TOOL = "IncidentReport"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -41,6 +42,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--scenario", default=DEFAULT_SCENARIO, choices=available_scenarios(), help="incident to investigate"
     )
     run.add_argument("--show-steps", action="store_true", help="print every tool call and tool result")
+    run.add_argument("--json", action="store_true", help="print the Incident Commander's report as JSON")
     return parser
 
 
@@ -55,8 +57,17 @@ def print_steps(investigation: Investigation, indent: str = "") -> None:
         if isinstance(message, AIMessage):
             for call in message.tool_calls:
                 calls[call["id"]] = call
-                print(f"{indent}→ tool call: {call['name']}({call['args']})")
+                if call["name"] == REPORT_TOOL:  # the report itself is printed at the end
+                    print(f"{indent}→ submitted {REPORT_TOOL}")
+                else:
+                    print(f"{indent}→ tool call: {call['name']}({call['args']})")
         elif isinstance(message, ToolMessage):
+            if message.name == REPORT_TOOL:
+                if message.status == "error" or message.text.startswith("Error"):  # a rejected report: show why
+                    print(f"{indent}← {REPORT_TOOL} rejected:")
+                    for line in message.text.splitlines():
+                        print(f"{indent}    {line}")
+                continue
             asked = calls.get(message.tool_call_id)
             run = next(
                 (
@@ -81,7 +92,9 @@ def print_steps(investigation: Investigation, indent: str = "") -> None:
         print()
 
 
-def run_investigation(model: BaseChatModel, scenario_name: str, *, agent: str, show_steps: bool) -> int:
+def run_investigation(
+    model: BaseChatModel, scenario_name: str, *, agent: str, show_steps: bool, as_json: bool = False
+) -> int:
     scenario = load_scenario(scenario_name)
     print(f"Investigating: {scenario.alert.title}  (agent: {agent})\n")
     if agent == "commander":
@@ -96,7 +109,13 @@ def run_investigation(model: BaseChatModel, scenario_name: str, *, agent: str, s
         result = analyze_logs(model, scenario.logs, scenario.alert)
     if show_steps:
         print_steps(result)
-    print(result.answer)
+    if agent == "commander" and result.report is None:
+        print(result.answer)
+        return 1  # the investigation produced no report: scripts and CI can tell
+    if as_json and result.report is not None:
+        print(result.report.model_dump_json(indent=2))
+    else:
+        print(result.answer)
     return 0
 
 
@@ -111,7 +130,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
 
     if args.command == "investigate":
-        return run_investigation(model, args.scenario, agent=args.agent, show_steps=args.show_steps)
+        return run_investigation(model, args.scenario, agent=args.agent, show_steps=args.show_steps, as_json=args.json)
 
     reply = model.invoke(args.question)
     print(reply.text)

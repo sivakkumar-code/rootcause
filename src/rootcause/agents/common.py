@@ -6,6 +6,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from langgraph.graph.state import CompiledStateGraph
 
 from rootcause.domain.models import Alert
+from rootcause.domain.report import IncidentReport
 
 
 @dataclass(frozen=True)
@@ -21,12 +22,14 @@ class SpecialistRun:
 class Investigation:
     """The result of one agent run: the final answer plus every message, for display and tests.
 
-    For the Incident Commander, `specialist_runs` also holds each specialist it asked, with their own messages.
+    For the Incident Commander, `specialist_runs` also holds each specialist it asked, with their own messages,
+    and `report` holds the validated IncidentReport (None if it didn't submit one).
     """
 
     answer: str
     messages: list[AnyMessage]
     specialist_runs: list[SpecialistRun] = field(default_factory=list)
+    report: IncidentReport | None = None
 
     @property
     def tool_calls(self) -> list[dict[str, object]]:
@@ -62,4 +65,9 @@ def run_agent(
         text += f"\n\nQuestion from the Incident Commander: {question}"
     result = agent.invoke({"messages": [HumanMessage(text)]}, {"recursion_limit": max_steps})
     messages: list[AnyMessage] = result["messages"]
-    return Investigation(answer=messages[-1].text, messages=messages)
+    report = result.get("structured_response")
+    return Investigation(
+        answer=messages[-1].text,
+        messages=messages,
+        report=report if isinstance(report, IncidentReport) else None,
+    )

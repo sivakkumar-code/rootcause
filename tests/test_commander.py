@@ -1,17 +1,19 @@
-"""The Incident Commander (supervisor) with the specialists as its tools.
+"""The Incident Commander (supervisor) with the specialists as its tools, finishing with an IncidentReport.
 
 Two scripted fake models: one plays the commander, one plays the specialists (in the order they are asked).
+Specialists are asked in separate commander turns, which run one after another, so the script order is fixed.
 """
 
 from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
 
-from fakes import ScriptedChatModel, tool_call
+from fakes import VALID_REPORT, ScriptedChatModel, report_call, tool_call
 from rootcause.agents import COMMANDER_PROMPT, Investigation, alert_to_message, investigate_incident
+from rootcause.domain.report import IncidentReport, render_report
 from rootcause.scenarios import Scenario, load_scenario
 
 LOG_REPORT = "Summary: v2.14.0 started with workers=32 and db_pool_size=20 at 14:55; pool saturated at 14:56."
 DEPLOY_REPORT = "Summary: d-1042 at 14:55 raised checkout-api worker concurrency from 8 to 32."
-FINAL = AIMessage("Summary: the 14:55 deploy raised concurrency above the DB pool size.")
+EXPECTED = IncidentReport.model_validate(VALID_REPORT)
 
 
 def run(scenario: Scenario, commander: ScriptedChatModel, specialists: ScriptedChatModel, **kw: int) -> Investigation:
@@ -30,18 +32,19 @@ def ask(specialist: str, call_id: str, question: str) -> AIMessage:
     return tool_call(f"ask_{specialist}", call_id, question=question)
 
 
-def test_commander_has_the_three_specialists_as_tools_and_its_own_prompt() -> None:
+def test_commander_has_the_specialists_and_the_report_as_tools_and_its_own_prompt() -> None:
     scenario = load_scenario("checkout_db_pool")
-    commander = ScriptedChatModel([FINAL])
+    commander = ScriptedChatModel([report_call()])
 
     result = run(scenario, commander, ScriptedChatModel([]))
 
-    assert commander.bound_tools == ["ask_log_analyst", "ask_metrics_analyst", "ask_deploy_historian"]
+    assert commander.bound_tools == ["ask_log_analyst", "ask_metrics_analyst", "ask_deploy_historian", "IncidentReport"]
     system, alert = commander.received[0][:2]
     assert isinstance(system, SystemMessage)
     assert system.text == COMMANDER_PROMPT
     assert alert.text == alert_to_message(scenario.alert)
-    assert result.answer == FINAL.text
+    assert result.report == EXPECTED
+    assert result.answer == render_report(EXPECTED)
     assert result.specialist_runs == []
 
 
@@ -51,7 +54,7 @@ def test_commander_gets_only_the_specialists_final_reports() -> None:
         [
             ask("log_analyst", "c1", "What happened just before the errors started?"),
             ask("deploy_historian", "c2", "What was deployed before 15:02?"),
-            FINAL,
+            report_call(),
         ]
     )
     specialists = ScriptedChatModel(
@@ -64,7 +67,7 @@ def test_commander_gets_only_the_specialists_final_reports() -> None:
 
     result = run(scenario, commander, specialists)
 
-    reports = [m.text for m in result.messages if isinstance(m, ToolMessage)]
+    reports = [m.text for m in result.messages if isinstance(m, ToolMessage) and m.name and m.name.startswith("ask_")]
     assert reports == [LOG_REPORT, DEPLOY_REPORT]  # the commander never sees the raw summarize_logs output
     assert [(r.specialist, r.question) for r in result.specialist_runs] == [
         ("ask_log_analyst", "What happened just before the errors started?"),
@@ -79,11 +82,58 @@ def test_commander_gets_only_the_specialists_final_reports() -> None:
         alert_to_message(scenario.alert)
         + "\n\nQuestion from the Incident Commander: What happened just before the errors started?"
     )
+    assert result.report == EXPECTED
+
+
+def test_an_invalid_report_goes_back_to_the_commander_to_fix() -> None:
+    scenario = load_scenario("checkout_db_pool")
+    commander = ScriptedChatModel(
+        [
+            report_call("r1", evidence=[], confidence="certain"),  # empty evidence, confidence not allowed
+            report_call("r2"),  # fixed
+        ]
+    )
+
+    result = run(scenario, commander, ScriptedChatModel([]))
+
+    error = next(m.text for m in result.messages if isinstance(m, ToolMessage))
+    assert error.startswith("Error: Failed to parse structured output for tool 'IncidentReport'")
+    assert "evidence\n  List should have at least 1 item" in error
+    assert "confidence\n  Input should be 'low', 'medium' or 'high'" in error
+    assert result.report == EXPECTED
+
+
+def test_a_plain_text_answer_ends_with_no_report() -> None:
+    """Measured: with other tools available, a text reply ends the agent without a structured response."""
+    scenario = load_scenario("checkout_db_pool")
+    commander = ScriptedChatModel([AIMessage("I think it was the deploy.")])
+
+    result = run(scenario, commander, ScriptedChatModel([]))
+
+    assert result.report is None
+    assert result.answer == (
+        "No report: the Incident Commander finished without submitting an IncidentReport. "
+        "Its last message was: 'I think it was the deploy.'"
+    )
+    assert result.messages[-1].text == "I think it was the deploy."  # the conversation is kept
+
+
+def test_a_commander_that_hits_its_step_limit_ends_with_no_report() -> None:
+    scenario = load_scenario("checkout_db_pool")
+    commander = ScriptedChatModel([ask("log_analyst", f"c{i}", f"Question number {i}?") for i in range(10)])
+    specialists = ScriptedChatModel([AIMessage(f"Summary: answer number {i} from the logs.") for i in range(10)])
+
+    result = run(scenario, commander, specialists, max_steps=4)
+
+    assert result.report is None
+    assert result.answer == "No report: the Incident Commander did not submit an IncidentReport within 4 steps."
+    assert result.messages == []  # LangGraph doesn't return the conversation when the limit is hit
+    assert len(result.specialist_runs) >= 1  # but the specialist runs were recorded
 
 
 def test_a_useless_specialist_answer_is_reported_not_passed_on() -> None:
     scenario = load_scenario("checkout_db_pool")
-    commander = ScriptedChatModel([ask("metrics_analyst", "c1", "When did the pool fill up?"), FINAL])
+    commander = ScriptedChatModel([ask("metrics_analyst", "c1", "When did the pool fill up?"), report_call()])
 
     result = run(scenario, commander, ScriptedChatModel([AIMessage("_")]))  # the step-05 failure
 
@@ -96,7 +146,7 @@ def test_a_useless_specialist_answer_is_reported_not_passed_on() -> None:
 
 def test_a_specialist_that_never_finishes_is_reported_not_crashing_the_commander() -> None:
     scenario = load_scenario("checkout_db_pool")
-    commander = ScriptedChatModel([ask("log_analyst", "c1", "Summarize the logs, please."), FINAL])
+    commander = ScriptedChatModel([ask("log_analyst", "c1", "Summarize the logs, please."), report_call()])
     looping = ScriptedChatModel([tool_call("summarize_logs", f"s{i}", service="checkout-api") for i in range(10)])
 
     result = run(scenario, commander, looping, specialist_max_steps=3)
@@ -107,12 +157,12 @@ def test_a_specialist_that_never_finishes_is_reported_not_crashing_the_commander
         "Ask a narrower question, or rely on the other specialists."
     )
     assert result.specialist_runs[0].investigation is None
-    assert result.answer == FINAL.text
+    assert result.report == EXPECTED
 
 
 def test_too_short_a_question_is_sent_back_to_the_commander_as_an_error() -> None:
     scenario = load_scenario("checkout_db_pool")
-    commander = ScriptedChatModel([ask("log_analyst", "c1", "why"), FINAL])
+    commander = ScriptedChatModel([ask("log_analyst", "c1", "why"), report_call()])
 
     result = run(scenario, commander, ScriptedChatModel([]))
 

@@ -25,7 +25,8 @@ class ScriptedChatModel(GenericFakeChatModel):
         self.bound_tools = []
 
     def bind_tools(self, tools: Sequence[Any], **kwargs: object) -> "ScriptedChatModel":
-        self.bound_tools = [t.name for t in tools if isinstance(t, BaseTool)]
+        """Record the tool names. Agent tools are BaseTools; a structured-output schema arrives as a dict."""
+        self.bound_tools = [t.name if isinstance(t, BaseTool) else _schema_name(t) for t in tools]
         return self
 
     def _generate(
@@ -39,6 +40,37 @@ class ScriptedChatModel(GenericFakeChatModel):
         return super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
 
 
+def _schema_name(tool: Any) -> str:  # noqa: ANN401 - whatever LangChain passes
+    if isinstance(tool, dict):
+        return str(tool.get("name") or tool.get("function", {}).get("name") or tool.get("title"))
+    return str(getattr(tool, "name", None) or getattr(tool, "__name__", tool))
+
+
 def tool_call(name: str, call_id: str, **args: object) -> AIMessage:
     """An AI message asking to run one tool."""
     return AIMessage("", tool_calls=[{"name": name, "args": args, "id": call_id}])
+
+
+VALID_REPORT: dict[str, object] = {
+    "summary": "The 14:55 deploy raised worker concurrency above the DB pool size.",
+    "root_cause": "checkout-api v2.14.0 (d-1042) runs 32 workers against a pool of 20 connections.",
+    "evidence": [
+        {
+            "source": "logs",
+            "time": "14:55:05",
+            "finding": "Starting checkout-api v2.14.0 (workers=32, db_pool_size=20)",
+        },
+        {"source": "metrics", "time": "14:56", "finding": "db_pool_in_use 7 → 20 connections"},
+        {"source": "deploys", "time": "14:55", "finding": "d-1042 raised worker concurrency from 8 to 32"},
+    ],
+    "timeline": [{"time": "14:55", "event": "v2.14.0 deployed"}, {"time": "15:02", "event": "alert fired"}],
+    "ruled_out": [{"suspect": "payments-api v5.3.1", "reason": "log verbosity change to another service"}],
+    "confidence": "high",
+    "confidence_reason": "logs, metrics and deploys agree on timing",
+    "next_steps": ["Roll back checkout-api to v2.13.2"],
+}
+
+
+def report_call(call_id: str = "r1", **overrides: object) -> AIMessage:
+    """An AI message submitting the IncidentReport (VALID_REPORT, with any fields replaced)."""
+    return tool_call("IncidentReport", call_id, **{**VALID_REPORT, **overrides})

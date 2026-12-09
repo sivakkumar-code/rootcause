@@ -3,10 +3,11 @@
 import pytest
 from langchain_core.messages import AIMessage, ToolMessage
 
-from fakes import ScriptedChatModel, tool_call
+from fakes import VALID_REPORT, ScriptedChatModel, report_call, tool_call
 from rootcause import cli
 from rootcause.agents import Investigation, SpecialistRun
 from rootcause.config import Settings
+from rootcause.domain.report import IncidentReport, render_report
 
 
 def use_scripted_model(monkeypatch: pytest.MonkeyPatch, *replies: AIMessage) -> None:
@@ -19,11 +20,12 @@ def use_scripted_model(monkeypatch: pytest.MonkeyPatch, *replies: AIMessage) -> 
 def test_investigate_prints_the_alert_and_the_answer(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    use_scripted_model(monkeypatch, AIMessage("Summary: looked at nothing."))
+    use_scripted_model(monkeypatch, report_call())
     assert cli.main(["investigate"]) == 0
     assert capsys.readouterr().out == (
         "Investigating: checkout-api 5xx error rate 11.8% (threshold 5% for 3m)  (agent: commander)\n\n"
-        "Summary: looked at nothing.\n"
+        + render_report(IncidentReport.model_validate(VALID_REPORT))
+        + "\n"
     )
 
 
@@ -77,19 +79,26 @@ def test_commander_show_steps_prints_each_specialist_inside_its_call(
         monkeypatch,
         tool_call("ask_log_analyst", "c1", question="What happened before the errors?"),
         AIMessage("Summary: v2.14.0 started at 14:55 with workers=32."),
-        AIMessage("Summary: the 14:55 deploy caused it."),
+        report_call("r1", evidence=[]),  # rejected: no evidence
+        report_call("r2"),
     )
     assert cli.main(["investigate", "--show-steps"]) == 0
-    assert capsys.readouterr().out.splitlines() == [
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[:9] == [
         "Investigating: checkout-api 5xx error rate 11.8% (threshold 5% for 3m)  (agent: commander)",
         "",
         "→ tool call: ask_log_analyst({'question': 'What happened before the errors?'})",
         "    ┌ inside ask_log_analyst:",
         "← tool result:",
         "    Summary: v2.14.0 started at 14:55 with workers=32.",
-        "",
-        "Summary: the 14:55 deploy caused it.",
+        "→ submitted IncidentReport",
+        "← IncidentReport rejected:",
+        "    Error: Failed to parse structured output for tool 'IncidentReport': "
+        "Failed to parse data to IncidentReport: 1 validation error for IncidentReport",
     ]
+    assert "→ submitted IncidentReport" in lines[9:]  # the second, accepted report
+    assert "Returning structured response" not in "\n".join(lines)  # accepted reports aren't echoed
+    assert lines[-1] == "- Roll back checkout-api to v2.13.2"  # then the rendered report
 
 
 def test_print_steps_marks_a_specialist_that_did_not_finish(capsys: pytest.CaptureFixture[str]) -> None:
@@ -110,3 +119,19 @@ def test_print_steps_marks_a_specialist_that_did_not_finish(capsys: pytest.Captu
         "    The Log Analyst did not finish within its step limit.",
         "",
     ]
+
+
+def test_json_prints_the_report_as_json(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    use_scripted_model(monkeypatch, report_call())
+    assert cli.main(["investigate", "--json"]) == 0
+    out = capsys.readouterr().out
+    report_json = out.split("\n\n", 1)[1]
+    assert IncidentReport.model_validate_json(report_json) == IncidentReport.model_validate(VALID_REPORT)
+
+
+def test_no_report_exits_with_code_1(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    use_scripted_model(monkeypatch, AIMessage("I think it was the deploy."))  # text instead of the report
+    assert cli.main(["investigate"]) == 1
+    assert "No report: the Incident Commander finished without submitting an IncidentReport." in (
+        capsys.readouterr().out
+    )

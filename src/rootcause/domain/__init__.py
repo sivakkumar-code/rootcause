@@ -15,11 +15,14 @@ from rootcause.domain.models import (
     Severity,
     TimeRange,
 )
+from rootcause.domain.report import Evidence, IncidentReport, RuledOut, TimelineEvent, render_report
 
 __all__ = [
     "Alert",
     "ChangeType",
     "Deploy",
+    "Evidence",
+    "IncidentReport",
     "LogGroup",
     "LogLevel",
     "LogLine",
@@ -27,7 +30,10 @@ __all__ = [
     "LogSummary",
     "MetricPoint",
     "MetricSeries",
+    "RuledOut",
     "Runbook",
     "Severity",
     "TimeRange",
+    "TimelineEvent",
+    "render_report",
 ]

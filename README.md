@@ -63,6 +63,7 @@ cp .env.example .env            # add your Gemini key from https://aistudio.goog
 .venv/bin/rootcause ask "What is the root cause of an incident?"
 .venv/bin/rootcause investigate --show-steps                # the Incident Commander asks the specialists
 .venv/bin/rootcause investigate --agent logs --show-steps   # or one specialist alone (logs, metrics, deploys)
+.venv/bin/rootcause investigate --json                      # the report as JSON
 ```
 
 ## Development
@@ -90,3 +91,4 @@ needs no API keys.
 | ✅ 04 | Log Analyst specialist: `summarize_logs` (all matching lines grouped by pattern), `search_logs` with total match count and most-recent-first truncation, long-message shortening |
 | ✅ 05 | Metrics Analyst (`list_metrics`, `query_metric` with stats and biggest changes) and Deploy Historian (`recent_deploys`); `rootcause investigate --agent logs\|metrics\|deploys` |
 | ✅ 06 | Incident Commander (supervisor) with the three specialists as its tools; each tool returns only the specialist's report; unusable or unfinished specialist answers are reported, not passed on |
+| ✅ 07 | Structured `IncidentReport` (validated fields: root cause, evidence by source and time, timeline, ruled out, confidence, next steps); invalid reports go back to the model to fix; `--json` output; exit code 1 when no report |
