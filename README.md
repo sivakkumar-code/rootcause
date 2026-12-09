@@ -46,6 +46,19 @@ builds on the previous one, so you can see exactly **what** was added and **why*
 - `step-00-…`, `step-01-…`, …: one branch per step, each created from the previous one
 - Compare any two steps: `git diff step-03-first-tool step-04-log-analyst`
 
-## Status
+## Quickstart
 
-🚧 Step 00 has not started yet. See the roadmap.
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+cp .env.example .env            # add your Gemini key from https://aistudio.google.com/apikey
+
+.venv/bin/pytest -q             # tests use fake models: no key needed
+.venv/bin/rootcause ask "What is the root cause of an incident?"
+```
+
+## Progress
+
+| Step | What it added |
+|---|---|
+| ✅ 00 | Python project, typed settings, first Gemini call, tests with a fake model |

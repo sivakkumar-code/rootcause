@@ -16,6 +16,9 @@ htmlcov/
 dist/
 build/
 
+# private notes (step write-ups, decision records): kept locally, not published
+docs/
+
 # private planning notes: kept locally, not published
 ROADMAP.md
 

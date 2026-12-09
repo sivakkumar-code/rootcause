@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "rootcause"
+version = "0.1.0"
+description = "Multi-agent incident-response assistant: a supervisor agent investigates alerts with specialist sub-agents."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+authors = [{ name = "Sivakkumar" }]
+dependencies = [
+    "langchain>=1.5,<2",
+    "langchain-google-genai>=4.5,<5",
+    "pydantic>=2.10,<3",
+    "pydantic-settings>=2.6,<3",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+]
+
+[project.scripts]
+rootcause = "rootcause.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rootcause"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
