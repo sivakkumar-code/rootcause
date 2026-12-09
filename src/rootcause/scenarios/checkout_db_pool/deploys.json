@@ -1,0 +1,29 @@
+[
+  {
+    "id": "d-1039",
+    "service": "checkout-api",
+    "version": "v2.13.2",
+    "deployed_at": "2026-11-17T15:10:00Z",
+    "author": "j.chen",
+    "change_type": "code",
+    "summary": "Fix rounding in tax calculation"
+  },
+  {
+    "id": "d-1041",
+    "service": "payments-api",
+    "version": "v5.3.1",
+    "deployed_at": "2026-11-18T14:20:00Z",
+    "author": "a.rivera",
+    "change_type": "config",
+    "summary": "Lower log verbosity from DEBUG to INFO"
+  },
+  {
+    "id": "d-1042",
+    "service": "checkout-api",
+    "version": "v2.14.0",
+    "deployed_at": "2026-11-18T14:55:00Z",
+    "author": "j.chen",
+    "change_type": "code",
+    "summary": "Raise worker concurrency from 8 to 32 for holiday traffic; order repository now opens one DB transaction per request"
+  }
+]

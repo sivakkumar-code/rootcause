@@ -83,3 +83,4 @@ needs no API keys.
 |---|---|
 | ✅ 00 | Python project, typed settings, first Gemini call, tests with a fake model |
 | ✅ 01 | Quality gates: ruff, mypy (strict), coverage ≥ 90%, pre-commit, GitHub Actions CI |
+| ✅ 02 | Domain models, connector interfaces (`LogSource`, `MetricSource`, `DeploySource`, `RunbookSource`), fixture connectors, and a reproducible synthetic incident (`checkout_db_pool`) |

@@ -1,0 +1,13 @@
+{
+  "id": "alrt-7731",
+  "service": "checkout-api",
+  "title": "checkout-api 5xx error rate 11.8% (threshold 5% for 3m)",
+  "severity": "critical",
+  "fired_at": "2026-11-18T15:02:00Z",
+  "description": "HTTP 5xx responses from checkout-api have been above 5% for 3 consecutive minutes.",
+  "labels": {
+    "env": "production",
+    "team": "checkout",
+    "region": "eu-west-1"
+  }
+}

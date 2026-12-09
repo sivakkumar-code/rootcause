@@ -1,0 +1,82 @@
+{"timestamp":"2026-11-18T14:00:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 130ms","attributes":{"trace_id":"67fd5499429a7079","http_status":"200"}}
+{"timestamp":"2026-11-18T14:00:30Z","service":"postgres-orders","level":"info","message":"checkpoint complete: wrote 1471 buffers","attributes":{}}
+{"timestamp":"2026-11-18T14:00:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 177ms","attributes":{"trace_id":"7bb1d1244d039b72","http_status":"201"}}
+{"timestamp":"2026-11-18T14:03:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 187ms","attributes":{"trace_id":"64f54969ab3b74fe","http_status":"201"}}
+{"timestamp":"2026-11-18T14:05:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 113ms","attributes":{"trace_id":"a4a915d02ad64ce9","http_status":"200"}}
+{"timestamp":"2026-11-18T14:06:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 175ms","attributes":{"trace_id":"35372235133e6153","http_status":"201"}}
+{"timestamp":"2026-11-18T14:09:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 186ms","attributes":{"trace_id":"cfd3dd72e7ecfd0c","http_status":"201"}}
+{"timestamp":"2026-11-18T14:10:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 125ms","attributes":{"trace_id":"3853933d8ce621ef","http_status":"200"}}
+{"timestamp":"2026-11-18T14:10:30Z","service":"postgres-orders","level":"info","message":"checkpoint complete: wrote 1263 buffers","attributes":{}}
+{"timestamp":"2026-11-18T14:12:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 199ms","attributes":{"trace_id":"ff18fe335534a034","http_status":"201"}}
+{"timestamp":"2026-11-18T14:15:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 134ms","attributes":{"trace_id":"6d6b987a73309b95","http_status":"200"}}
+{"timestamp":"2026-11-18T14:15:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 174ms","attributes":{"trace_id":"314197758c3ba859","http_status":"201"}}
+{"timestamp":"2026-11-18T14:18:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 177ms","attributes":{"trace_id":"2cb8d14c173910e3","http_status":"201"}}
+{"timestamp":"2026-11-18T14:20:03Z","service":"payments-api","level":"info","message":"Starting payments-api v5.3.1 (log_level=INFO)","attributes":{}}
+{"timestamp":"2026-11-18T14:20:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 120ms","attributes":{"trace_id":"1751f5798e4dc3a3","http_status":"200"}}
+{"timestamp":"2026-11-18T14:20:30Z","service":"postgres-orders","level":"info","message":"checkpoint complete: wrote 1126 buffers","attributes":{}}
+{"timestamp":"2026-11-18T14:21:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 177ms","attributes":{"trace_id":"4223b8aa5e49422a","http_status":"201"}}
+{"timestamp":"2026-11-18T14:24:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 195ms","attributes":{"trace_id":"33bf915791d277f2","http_status":"201"}}
+{"timestamp":"2026-11-18T14:25:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 138ms","attributes":{"trace_id":"bfe98f8c0524137f","http_status":"200"}}
+{"timestamp":"2026-11-18T14:27:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 197ms","attributes":{"trace_id":"6201a9d369ac0f03","http_status":"201"}}
+{"timestamp":"2026-11-18T14:30:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 123ms","attributes":{"trace_id":"862fe231beef67fb","http_status":"200"}}
+{"timestamp":"2026-11-18T14:30:30Z","service":"postgres-orders","level":"info","message":"checkpoint complete: wrote 1015 buffers","attributes":{}}
+{"timestamp":"2026-11-18T14:30:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 182ms","attributes":{"trace_id":"56947a7a452e704d","http_status":"201"}}
+{"timestamp":"2026-11-18T14:33:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 194ms","attributes":{"trace_id":"7f867d5f0fe321ec","http_status":"201"}}
+{"timestamp":"2026-11-18T14:35:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 118ms","attributes":{"trace_id":"f7ba38b69304106e","http_status":"200"}}
+{"timestamp":"2026-11-18T14:36:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 181ms","attributes":{"trace_id":"afcf0e77203943f6","http_status":"201"}}
+{"timestamp":"2026-11-18T14:39:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 186ms","attributes":{"trace_id":"a12f3a94877b55cb","http_status":"201"}}
+{"timestamp":"2026-11-18T14:40:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 135ms","attributes":{"trace_id":"d93ff716dce47b21","http_status":"200"}}
+{"timestamp":"2026-11-18T14:40:30Z","service":"postgres-orders","level":"info","message":"checkpoint complete: wrote 1021 buffers","attributes":{}}
+{"timestamp":"2026-11-18T14:42:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 172ms","attributes":{"trace_id":"e59409c145619fc0","http_status":"201"}}
+{"timestamp":"2026-11-18T14:45:10Z","service":"payments-api","level":"warning","message":"Slow response from fraud-check provider: 850ms (threshold 800ms)","attributes":{"trace_id":"3a0ea6e15ec69be3"}}
+{"timestamp":"2026-11-18T14:45:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 117ms","attributes":{"trace_id":"66567bc4627292f8","http_status":"200"}}
+{"timestamp":"2026-11-18T14:45:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 190ms","attributes":{"trace_id":"6e8cd94e7223c68a","http_status":"201"}}
+{"timestamp":"2026-11-18T14:48:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 200ms","attributes":{"trace_id":"d94355414fe04802","http_status":"201"}}
+{"timestamp":"2026-11-18T14:50:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 136ms","attributes":{"trace_id":"f7d17ebddf75c883","http_status":"200"}}
+{"timestamp":"2026-11-18T14:50:30Z","service":"postgres-orders","level":"info","message":"checkpoint complete: wrote 822 buffers","attributes":{}}
+{"timestamp":"2026-11-18T14:51:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 174ms","attributes":{"trace_id":"6cd9e62a08411c07","http_status":"201"}}
+{"timestamp":"2026-11-18T14:54:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 192ms","attributes":{"trace_id":"e54c5de6c3813ce6","http_status":"201"}}
+{"timestamp":"2026-11-18T14:54:58Z","service":"checkout-api","level":"info","message":"Received SIGTERM, draining in-flight requests","attributes":{}}
+{"timestamp":"2026-11-18T14:55:05Z","service":"checkout-api","level":"info","message":"Starting checkout-api v2.14.0 (workers=32, db_pool_size=20)","attributes":{}}
+{"timestamp":"2026-11-18T14:55:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 135ms","attributes":{"trace_id":"f7e147fd79281c19","http_status":"200"}}
+{"timestamp":"2026-11-18T14:56:20Z","service":"checkout-api","level":"warning","message":"DB connection pool saturated: 20/20 in use","attributes":{}}
+{"timestamp":"2026-11-18T14:57:05Z","service":"checkout-api","level":"error","message":"Timeout acquiring DB connection after 2000ms (pool_size=20, in_use=20, waiting=4)","attributes":{"trace_id":"7d652135965132d6"}}
+{"timestamp":"2026-11-18T14:57:06Z","service":"checkout-api","level":"error","message":"POST /orders 503 in 2001ms","attributes":{"trace_id":"643ab9e212b92a01","http_status":"503"}}
+{"timestamp":"2026-11-18T14:58:05Z","service":"checkout-api","level":"error","message":"Timeout acquiring DB connection after 2000ms (pool_size=20, in_use=20, waiting=8)","attributes":{"trace_id":"ed448d4eee241c43"}}
+{"timestamp":"2026-11-18T14:58:06Z","service":"checkout-api","level":"error","message":"POST /orders 503 in 2034ms","attributes":{"trace_id":"77d8c569daff9a0b","http_status":"503"}}
+{"timestamp":"2026-11-18T14:58:20Z","service":"checkout-api","level":"warning","message":"Retrying order insert (attempt 2/3)","attributes":{"trace_id":"72ee6a2ef8e4cb5c"}}
+{"timestamp":"2026-11-18T14:59:05Z","service":"checkout-api","level":"error","message":"Timeout acquiring DB connection after 2000ms (pool_size=20, in_use=20, waiting=12)","attributes":{"trace_id":"c879b6633f9b6bb2"}}
+{"timestamp":"2026-11-18T14:59:06Z","service":"checkout-api","level":"error","message":"POST /orders 503 in 2007ms","attributes":{"trace_id":"27855798394afbe9","http_status":"503"}}
+{"timestamp":"2026-11-18T15:00:05Z","service":"checkout-api","level":"error","message":"Timeout acquiring DB connection after 2000ms (pool_size=20, in_use=20, waiting=16)","attributes":{"trace_id":"f10586671be03df0"}}
+{"timestamp":"2026-11-18T15:00:06Z","service":"checkout-api","level":"error","message":"POST /orders 503 in 2030ms","attributes":{"trace_id":"8d2f29e715c2c81a","http_status":"503"}}
+{"timestamp":"2026-11-18T15:00:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 114ms","attributes":{"trace_id":"f8cd9ec385b9c09a","http_status":"200"}}
+{"timestamp":"2026-11-18T15:00:20Z","service":"checkout-api","level":"warning","message":"Retrying order insert (attempt 2/3)","attributes":{"trace_id":"0a1fb43bc6e0673a"}}
+{"timestamp":"2026-11-18T15:00:30Z","service":"postgres-orders","level":"info","message":"checkpoint complete: wrote 1498 buffers","attributes":{}}
+{"timestamp":"2026-11-18T15:01:05Z","service":"checkout-api","level":"error","message":"Timeout acquiring DB connection after 2000ms (pool_size=20, in_use=20, waiting=20)","attributes":{"trace_id":"c844b8fd0059865a"}}
+{"timestamp":"2026-11-18T15:01:06Z","service":"checkout-api","level":"error","message":"POST /orders 503 in 2009ms","attributes":{"trace_id":"91c3098c3b8a27ba","http_status":"503"}}
+{"timestamp":"2026-11-18T15:02:05Z","service":"checkout-api","level":"error","message":"Timeout acquiring DB connection after 2000ms (pool_size=20, in_use=20, waiting=24)","attributes":{"trace_id":"099f9c9feb7fe26b"}}
+{"timestamp":"2026-11-18T15:02:06Z","service":"checkout-api","level":"error","message":"POST /orders 503 in 2020ms","attributes":{"trace_id":"20c26f71f662222e","http_status":"503"}}
+{"timestamp":"2026-11-18T15:02:20Z","service":"checkout-api","level":"warning","message":"Retrying order insert (attempt 2/3)","attributes":{"trace_id":"4075916ea060846c"}}
+{"timestamp":"2026-11-18T15:03:05Z","service":"checkout-api","level":"error","message":"Timeout acquiring DB connection after 2000ms (pool_size=20, in_use=20, waiting=25)","attributes":{"trace_id":"a2e3f93a873b9903"}}
+{"timestamp":"2026-11-18T15:03:06Z","service":"checkout-api","level":"error","message":"POST /orders 503 in 2028ms","attributes":{"trace_id":"c38b48a2b2d643a2","http_status":"503"}}
+{"timestamp":"2026-11-18T15:04:05Z","service":"checkout-api","level":"error","message":"Timeout acquiring DB connection after 2000ms (pool_size=20, in_use=20, waiting=25)","attributes":{"trace_id":"197536b11cb4ba55"}}
+{"timestamp":"2026-11-18T15:04:06Z","service":"checkout-api","level":"error","message":"POST /orders 503 in 2005ms","attributes":{"trace_id":"86417b604ce3b0cc","http_status":"503"}}
+{"timestamp":"2026-11-18T15:04:20Z","service":"checkout-api","level":"warning","message":"Retrying order insert (attempt 2/3)","attributes":{"trace_id":"953857d7f18bde0e"}}
+{"timestamp":"2026-11-18T15:05:05Z","service":"checkout-api","level":"error","message":"Timeout acquiring DB connection after 2000ms (pool_size=20, in_use=20, waiting=25)","attributes":{"trace_id":"ca5d5e7d393cbcdd"}}
+{"timestamp":"2026-11-18T15:05:06Z","service":"checkout-api","level":"error","message":"POST /orders 503 in 2039ms","attributes":{"trace_id":"02ad9d2b004b7fd0","http_status":"503"}}
+{"timestamp":"2026-11-18T15:05:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 116ms","attributes":{"trace_id":"42c927b9635956be","http_status":"200"}}
+{"timestamp":"2026-11-18T15:06:05Z","service":"checkout-api","level":"error","message":"Timeout acquiring DB connection after 2000ms (pool_size=20, in_use=20, waiting=25)","attributes":{"trace_id":"4d307fe489980c50"}}
+{"timestamp":"2026-11-18T15:06:06Z","service":"checkout-api","level":"error","message":"POST /orders 503 in 2030ms","attributes":{"trace_id":"f57d170947529194","http_status":"503"}}
+{"timestamp":"2026-11-18T15:06:20Z","service":"checkout-api","level":"warning","message":"Retrying order insert (attempt 2/3)","attributes":{"trace_id":"a502e8a850fcc626"}}
+{"timestamp":"2026-11-18T15:07:05Z","service":"checkout-api","level":"error","message":"Timeout acquiring DB connection after 2000ms (pool_size=20, in_use=20, waiting=25)","attributes":{"trace_id":"e23f03ccd6e3a71e"}}
+{"timestamp":"2026-11-18T15:07:06Z","service":"checkout-api","level":"error","message":"POST /orders 503 in 2016ms","attributes":{"trace_id":"86ba22dd79ad8999","http_status":"503"}}
+{"timestamp":"2026-11-18T15:08:05Z","service":"checkout-api","level":"error","message":"Timeout acquiring DB connection after 2000ms (pool_size=20, in_use=20, waiting=25)","attributes":{"trace_id":"8c0856a43c19c315"}}
+{"timestamp":"2026-11-18T15:08:06Z","service":"checkout-api","level":"error","message":"POST /orders 503 in 2016ms","attributes":{"trace_id":"f5ead065077ef32a","http_status":"503"}}
+{"timestamp":"2026-11-18T15:08:20Z","service":"checkout-api","level":"warning","message":"Retrying order insert (attempt 2/3)","attributes":{"trace_id":"b4642ea4696c63d6"}}
+{"timestamp":"2026-11-18T15:09:05Z","service":"checkout-api","level":"error","message":"Timeout acquiring DB connection after 2000ms (pool_size=20, in_use=20, waiting=25)","attributes":{"trace_id":"4eb19fcaa64f7613"}}
+{"timestamp":"2026-11-18T15:09:06Z","service":"checkout-api","level":"error","message":"POST /orders 503 in 2004ms","attributes":{"trace_id":"31b1891a0593dba2","http_status":"503"}}
+{"timestamp":"2026-11-18T15:10:05Z","service":"checkout-api","level":"error","message":"Timeout acquiring DB connection after 2000ms (pool_size=20, in_use=20, waiting=25)","attributes":{"trace_id":"14c2732a6b86290b"}}
+{"timestamp":"2026-11-18T15:10:06Z","service":"checkout-api","level":"error","message":"POST /orders 503 in 2017ms","attributes":{"trace_id":"aad7c7c03a53c176","http_status":"503"}}
+{"timestamp":"2026-11-18T15:10:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 125ms","attributes":{"trace_id":"aca99fd0e2856ec6","http_status":"200"}}
+{"timestamp":"2026-11-18T15:10:20Z","service":"checkout-api","level":"warning","message":"Retrying order insert (attempt 2/3)","attributes":{"trace_id":"ecd7570b6ca06496"}}
+{"timestamp":"2026-11-18T15:10:30Z","service":"postgres-orders","level":"info","message":"checkpoint complete: wrote 1462 buffers","attributes":{}}
