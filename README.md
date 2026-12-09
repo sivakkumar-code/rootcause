@@ -61,7 +61,8 @@ cp .env.example .env            # add your Gemini key from https://aistudio.goog
 
 .venv/bin/pytest -q             # tests use fake models: no key needed
 .venv/bin/rootcause ask "What is the root cause of an incident?"
-.venv/bin/rootcause investigate --show-steps    # the Log Analyst investigates a synthetic incident
+.venv/bin/rootcause investigate --show-steps                   # the Log Analyst investigates a synthetic incident
+.venv/bin/rootcause investigate --agent metrics --show-steps   # or the Metrics Analyst (or --agent deploys)
 ```
 
 ## Development
@@ -87,3 +88,4 @@ needs no API keys.
 | ✅ 02 | Domain models, connector interfaces (`LogSource`, `MetricSource`, `DeploySource`, `RunbookSource`), fixture connectors, and a reproducible synthetic incident (`checkout_db_pool`) |
 | ✅ 03 | First tool (`search_logs`) and a single triage agent; `rootcause investigate`; agent tests with a scripted fake model |
 | ✅ 04 | Log Analyst specialist: `summarize_logs` (all matching lines grouped by pattern), `search_logs` with total match count and most-recent-first truncation, long-message shortening |
+| ✅ 05 | Metrics Analyst (`list_metrics`, `query_metric` with stats and biggest changes) and Deploy Historian (`recent_deploys`); `rootcause investigate --agent logs\|metrics\|deploys` |

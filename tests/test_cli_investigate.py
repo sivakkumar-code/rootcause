@@ -21,7 +21,8 @@ def test_investigate_prints_the_alert_and_the_answer(
     use_scripted_model(monkeypatch, AIMessage("Summary: looked at nothing."))
     assert cli.main(["investigate"]) == 0
     assert capsys.readouterr().out == (
-        "Investigating: checkout-api 5xx error rate 11.8% (threshold 5% for 3m)\n\nSummary: looked at nothing.\n"
+        "Investigating: checkout-api 5xx error rate 11.8% (threshold 5% for 3m)  (agent: logs)\n\n"
+        "Summary: looked at nothing.\n"
     )
 
 
@@ -47,3 +48,21 @@ def test_unknown_scenario_is_rejected_by_the_parser(capsys: pytest.CaptureFixtur
         cli.main(["investigate", "--scenario", "nope"])
     assert exit_info.value.code == 2
     assert "invalid choice: 'nope'" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("agent", "first_tool_call"),
+    [
+        ("metrics", tool_call("list_metrics", "c1", service="checkout-api")),
+        ("deploys", tool_call("recent_deploys", "c1")),
+    ],
+)
+def test_agent_option_runs_the_chosen_specialist(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], agent: str, first_tool_call: AIMessage
+) -> None:
+    use_scripted_model(monkeypatch, first_tool_call, AIMessage("Summary: done."))
+    assert cli.main(["investigate", "--agent", agent, "--show-steps"]) == 0
+    out = capsys.readouterr().out
+    assert f"(agent: {agent})" in out
+    assert f"→ tool call: {first_tool_call.tool_calls[0]['name']}(" in out
+    assert "Error" not in out  # the tool exists for that agent and ran normally

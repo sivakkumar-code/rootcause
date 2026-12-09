@@ -1,7 +1,8 @@
 """Command-line entry point.
 
 rootcause ask "your question"                          one question to the model
-rootcause investigate [--scenario NAME] [--show-steps]  run the Log Analyst on an incident
+rootcause investigate [--agent logs|metrics|deploys] [--scenario NAME] [--show-steps]
+    run one specialist agent on an incident (the supervisor that combines them comes in step 06)
 """
 
 import argparse
@@ -12,12 +13,13 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 
 from rootcause import __version__
-from rootcause.agents import Investigation, analyze_logs
+from rootcause.agents import Investigation, analyze_logs, analyze_metrics, review_deploys
 from rootcause.config import MissingAPIKeyError, Settings
 from rootcause.llm import build_chat_model
 from rootcause.scenarios import available_scenarios, load_scenario
 
 DEFAULT_SCENARIO = "checkout_db_pool"
+SPECIALISTS = ("logs", "metrics", "deploys")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -28,7 +30,10 @@ def build_parser() -> argparse.ArgumentParser:
     ask = commands.add_parser("ask", help="ask the model one question")
     ask.add_argument("question", help="the question to ask")
 
-    run = commands.add_parser("investigate", help="run the Log Analyst on a synthetic incident")
+    run = commands.add_parser("investigate", help="run one specialist agent on a synthetic incident")
+    run.add_argument(
+        "--agent", default="logs", choices=SPECIALISTS, help="which specialist investigates (default: logs)"
+    )
     run.add_argument(
         "--scenario", default=DEFAULT_SCENARIO, choices=available_scenarios(), help="incident to investigate"
     )
@@ -49,10 +54,15 @@ def print_steps(investigation: Investigation) -> None:
     print()
 
 
-def run_investigation(model: BaseChatModel, scenario_name: str, *, show_steps: bool) -> int:
+def run_investigation(model: BaseChatModel, scenario_name: str, *, agent: str, show_steps: bool) -> int:
     scenario = load_scenario(scenario_name)
-    print(f"Investigating: {scenario.alert.title}\n")
-    result = analyze_logs(model, scenario.logs, scenario.alert)
+    print(f"Investigating: {scenario.alert.title}  (agent: {agent})\n")
+    if agent == "metrics":
+        result = analyze_metrics(model, scenario.metrics, scenario.alert)
+    elif agent == "deploys":
+        result = review_deploys(model, scenario.deploys, scenario.alert)
+    else:
+        result = analyze_logs(model, scenario.logs, scenario.alert)
     if show_steps:
         print_steps(result)
     print(result.answer)
@@ -70,7 +80,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
 
     if args.command == "investigate":
-        return run_investigation(model, args.scenario, show_steps=args.show_steps)
+        return run_investigation(model, args.scenario, agent=args.agent, show_steps=args.show_steps)
 
     reply = model.invoke(args.question)
     print(reply.text)
