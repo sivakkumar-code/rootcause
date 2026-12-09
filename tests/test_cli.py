@@ -1,5 +1,7 @@
 """CLI tests use a fake model: no network, no API key, same answer every run."""
 
+from collections.abc import Callable
+
 import pytest
 from langchain_core.language_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
@@ -9,7 +11,9 @@ from rootcause.config import Settings
 from rootcause.llm import build_chat_model
 
 
-def fake_model_factory(reply: str):  # noqa: ANN202 - small test helper
+def fake_model_factory(reply: str) -> Callable[[Settings], GenericFakeChatModel]:
+    """Return a stand-in for build_chat_model() that gives a fake model with one fixed reply."""
+
     def factory(settings: Settings) -> GenericFakeChatModel:
         return GenericFakeChatModel(messages=iter([AIMessage(reply)]))
 
@@ -36,6 +40,21 @@ def test_build_chat_model_uses_the_configured_gemini_model(monkeypatch: pytest.M
     model = build_chat_model(Settings())
     assert type(model).__name__ == "ChatGoogleGenerativeAI"
     assert model.model == "gemini-3.5-flash-lite"  # type: ignore[attr-defined]
+
+
+def test_non_google_model_does_not_need_a_google_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, dict[str, object]]] = []
+
+    def fake_init_chat_model(model: str, **kwargs: object) -> GenericFakeChatModel:
+        calls.append((model, kwargs))
+        return GenericFakeChatModel(messages=iter([]))
+
+    monkeypatch.setattr("rootcause.llm.init_chat_model", fake_init_chat_model)
+    monkeypatch.setenv("ROOTCAUSE_MODEL", "ollama:llama-local")  # no GOOGLE_API_KEY set (see conftest)
+
+    build_chat_model(Settings())
+
+    assert calls == [("ollama:llama-local", {})]  # passed through as-is, no Google key requested
 
 
 def test_version_flag(capsys: pytest.CaptureFixture[str]) -> None:

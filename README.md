@@ -1,5 +1,11 @@
 # 🔍 RootCause
 
+[![CI](https://github.com/sivakkumar-code/rootcause/actions/workflows/ci.yml/badge.svg)](https://github.com/sivakkumar-code/rootcause/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.12%20%7C%203.14-blue)
+![Type checked: mypy strict](https://img.shields.io/badge/types-mypy%20strict-informational)
+![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230)
+![License: MIT](https://img.shields.io/badge/license-MIT-green)
+
 **A multi-agent incident-response assistant built with LangGraph and LangSmith.**
 
 When an alert fires ("checkout-api error rate 12%"), RootCause's **Incident Commander** (a supervisor agent)
@@ -57,8 +63,23 @@ cp .env.example .env            # add your Gemini key from https://aistudio.goog
 .venv/bin/rootcause ask "What is the root cause of an incident?"
 ```
 
+## Development
+
+```bash
+.venv/bin/pre-commit install    # once: run the checks below automatically on every commit
+
+.venv/bin/ruff check .          # lint
+.venv/bin/ruff format .         # format
+.venv/bin/mypy                  # strict type check
+.venv/bin/pytest --cov          # tests + coverage (must stay ≥ 90%)
+```
+
+CI runs the same checks on every push and pull request, on Python 3.12 and 3.14. Tests use fake models, so CI
+needs no API keys.
+
 ## Progress
 
 | Step | What it added |
 |---|---|
 | ✅ 00 | Python project, typed settings, first Gemini call, tests with a fake model |
+| ✅ 01 | Quality gates: ruff, mypy (strict), coverage ≥ 90%, pre-commit, GitHub Actions CI |
