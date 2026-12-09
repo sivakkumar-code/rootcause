@@ -1,0 +1,29 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# private planning notes: kept locally, not published
+ROADMAP.md
+
+# local data
+*.sqlite
+*.db
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
