@@ -38,7 +38,7 @@ def test_alert(scenario: Scenario) -> None:
 
 def test_story_order_deploy_then_errors_then_alert(scenario: Scenario, incident_window: TimeRange) -> None:
     deploy = scenario.deploys.recent(incident_window, service="checkout-api")[0]
-    errors = scenario.logs.search("checkout-api", incident_window, min_level=LogLevel.ERROR)
+    errors = scenario.logs.search("checkout-api", incident_window, min_level=LogLevel.ERROR, keep="earliest").lines
     assert deploy.version == "v2.14.0"
     assert deploy.deployed_at < errors[0].timestamp < scenario.alert.fired_at
 

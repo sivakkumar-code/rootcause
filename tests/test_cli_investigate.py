@@ -37,7 +37,8 @@ def test_show_steps_prints_tool_calls_and_results(
     out = capsys.readouterr().out
     assert "→ tool call: search_logs({'service': 'checkout-api', 'min_level': 'error', 'limit': 2})" in out
     assert "← tool result:" in out
-    assert "    14:57:05 ERROR    Timeout acquiring DB connection after 2000ms" in out
+    assert "    Showing the 2 most recent of 20 matching log lines" in out
+    assert "    15:06:05 ERROR    Timeout acquiring DB connection after 2000ms" in out
     assert out.rstrip().endswith("Summary: pool exhausted.")
 
 

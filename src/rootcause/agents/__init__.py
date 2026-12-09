@@ -1,5 +1,13 @@
 """Agents: LLMs with tools that investigate an alert."""
 
-from rootcause.agents.triage import Investigation, alert_to_message, build_triage_agent, investigate
+from rootcause.agents.common import Investigation, alert_to_message, run_agent
+from rootcause.agents.log_analyst import LOG_ANALYST_PROMPT, analyze_logs, build_log_analyst
 
-__all__ = ["Investigation", "alert_to_message", "build_triage_agent", "investigate"]
+__all__ = [
+    "LOG_ANALYST_PROMPT",
+    "Investigation",
+    "alert_to_message",
+    "analyze_logs",
+    "build_log_analyst",
+    "run_agent",
+]

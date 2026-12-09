@@ -6,9 +6,11 @@ backend: the same agent code works with fixture files, Grafana Loki, Datadog, â€
 """
 
 from collections.abc import Sequence
-from typing import Protocol
+from typing import Literal, Protocol
 
-from rootcause.domain.models import Deploy, LogLevel, LogLine, MetricSeries, Runbook, TimeRange
+from rootcause.domain.models import Deploy, LogLevel, LogSearchResult, LogSummary, MetricSeries, Runbook, TimeRange
+
+Keep = Literal["latest", "earliest"]
 
 
 class ConnectorError(Exception):
@@ -43,10 +45,29 @@ class LogSource(Protocol):
         min_level: LogLevel | None = None,
         contains: str | None = None,
         limit: int = 100,
-    ) -> list[LogLine]:
-        """Log lines of one service in the window, oldest first.
+        keep: Keep = "latest",
+    ) -> LogSearchResult:
+        """Matching log lines of one service in the window, returned oldest first, plus the total match count.
 
+        If more than `limit` lines match, `keep` decides which ones are returned: the `limit` most recent
+        ("latest", the default: nearest the alert) or the `limit` oldest ("earliest").
         Raises UnknownServiceError for a service the source has never seen.
+        """
+        ...
+
+    def summarize(
+        self,
+        service: str,
+        time_range: TimeRange,
+        *,
+        min_level: LogLevel | None = None,
+        contains: str | None = None,
+        top: int = 20,
+    ) -> LogSummary:
+        """ALL matching lines grouped by message pattern (numbers replaced by #), groups in order of first_seen.
+
+        If there are more than `top` groups, only the `top` largest are returned (`total_groups` says how many
+        exist). Raises UnknownServiceError for a service the source has never seen.
         """
         ...
 

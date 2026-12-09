@@ -4,10 +4,21 @@ import re
 import tomllib
 from collections.abc import Iterable
 
-from rootcause.connectors.base import UnknownMetricError, UnknownRunbookError, UnknownServiceError
-from rootcause.domain.models import Deploy, LogLevel, LogLine, MetricSeries, Runbook, TimeRange
+from rootcause.connectors.base import Keep, UnknownMetricError, UnknownRunbookError, UnknownServiceError
+from rootcause.domain.models import (
+    Deploy,
+    LogGroup,
+    LogLevel,
+    LogLine,
+    LogSearchResult,
+    LogSummary,
+    MetricSeries,
+    Runbook,
+    TimeRange,
+)
 
 _WORD = re.compile(r"[a-z0-9]+")
+_NUMBER = re.compile(r"\d+")
 _FRONT_MATTER = re.compile(r"\A\+\+\+\n(?P<meta>.*?)\n\+\+\+\n(?P<body>.*)\Z", re.DOTALL)
 
 
@@ -15,10 +26,30 @@ def _words(text: str) -> set[str]:
     return set(_WORD.findall(text.lower()))
 
 
+def message_pattern(message: str) -> str:
+    """The message with every number replaced by '#', so lines that differ only in numbers group together."""
+    return _NUMBER.sub("#", message)
+
+
 class FixtureLogSource:
     def __init__(self, lines: Iterable[LogLine]) -> None:
         self._lines = sorted(lines, key=lambda line: line.timestamp)
         self._services = frozenset(line.service for line in self._lines)
+
+    def _matching(
+        self, service: str, time_range: TimeRange, min_level: LogLevel | None, contains: str | None
+    ) -> list[LogLine]:
+        if service not in self._services:
+            raise UnknownServiceError(service, sorted(self._services))
+        needle = contains.lower() if contains else None
+        return [
+            line
+            for line in self._lines
+            if line.service == service
+            and time_range.contains(line.timestamp)
+            and (min_level is None or line.level.rank >= min_level.rank)
+            and (needle is None or needle in line.message.lower())
+        ]
 
     def search(
         self,
@@ -28,24 +59,46 @@ class FixtureLogSource:
         min_level: LogLevel | None = None,
         contains: str | None = None,
         limit: int = 100,
-    ) -> list[LogLine]:
-        if service not in self._services:
-            raise UnknownServiceError(service, sorted(self._services))
+        keep: Keep = "latest",
+    ) -> LogSearchResult:
         if limit < 1:
             raise ValueError("limit must be at least 1")
-        needle = contains.lower() if contains else None
-        found: list[LogLine] = []
-        for line in self._lines:
-            if line.service != service or not time_range.contains(line.timestamp):
-                continue
-            if min_level is not None and line.level.rank < min_level.rank:
-                continue
-            if needle is not None and needle not in line.message.lower():
-                continue
-            found.append(line)
-            if len(found) == limit:
-                break
-        return found
+        matches = self._matching(service, time_range, min_level, contains)
+        kept = matches[-limit:] if keep == "latest" else matches[:limit]
+        return LogSearchResult(lines=tuple(kept), total_matches=len(matches))
+
+    def summarize(
+        self,
+        service: str,
+        time_range: TimeRange,
+        *,
+        min_level: LogLevel | None = None,
+        contains: str | None = None,
+        top: int = 20,
+    ) -> LogSummary:
+        if top < 1:
+            raise ValueError("top must be at least 1")
+        matches = self._matching(service, time_range, min_level, contains)
+        groups: dict[tuple[LogLevel, str], list[LogLine]] = {}
+        for line in matches:
+            groups.setdefault((line.level, message_pattern(line.message)), []).append(line)
+        built = [
+            LogGroup(
+                level=level,
+                pattern=pattern,
+                example=lines[0].message,
+                count=len(lines),
+                first_seen=lines[0].timestamp,
+                last_seen=lines[-1].timestamp,
+            )
+            for (level, pattern), lines in groups.items()
+        ]
+        largest = sorted(built, key=lambda g: (-g.count, g.first_seen))[:top]
+        return LogSummary(
+            groups=tuple(sorted(largest, key=lambda g: g.first_seen)),
+            total_lines=len(matches),
+            total_groups=len(built),
+        )
 
 
 class FixtureMetricSource:

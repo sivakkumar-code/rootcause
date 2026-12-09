@@ -1,0 +1,40 @@
+"""Pieces every RootCause agent shares: how an alert is shown to the model, and how a run is returned."""
+
+from dataclasses import dataclass
+
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
+from langgraph.graph.state import CompiledStateGraph
+
+from rootcause.domain.models import Alert
+
+
+@dataclass(frozen=True)
+class Investigation:
+    """The result of one agent run: the final answer plus every message, for display and tests."""
+
+    answer: str
+    messages: list[AnyMessage]
+
+    @property
+    def tool_calls(self) -> list[dict[str, object]]:
+        return [dict(call) for m in self.messages if isinstance(m, AIMessage) for call in m.tool_calls]
+
+
+def alert_to_message(alert: Alert) -> str:
+    """The alert written as the first user message (the model only ever sees text)."""
+    labels = ", ".join(f"{k}={v}" for k, v in sorted(alert.labels.items()))
+    return (
+        f"Alert {alert.id} fired at {alert.fired_at:%Y-%m-%d %H:%M} UTC.\n"
+        f"Service: {alert.service}\n"
+        f"Severity: {alert.severity}\n"
+        f"Title: {alert.title}\n"
+        f"Description: {alert.description}\n"
+        f"Labels: {labels or 'none'}"
+    )
+
+
+def run_agent(agent: CompiledStateGraph, alert: Alert, *, max_steps: int = 20) -> Investigation:  # type: ignore[type-arg]
+    """Give the alert to an agent and collect its run. `max_steps` stops an agent that never finishes."""
+    result = agent.invoke({"messages": [HumanMessage(alert_to_message(alert))]}, {"recursion_limit": max_steps})
+    messages: list[AnyMessage] = result["messages"]
+    return Investigation(answer=messages[-1].text, messages=messages)

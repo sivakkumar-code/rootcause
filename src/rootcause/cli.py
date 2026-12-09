@@ -1,7 +1,7 @@
 """Command-line entry point.
 
 rootcause ask "your question"                          one question to the model
-rootcause investigate [--scenario NAME] [--show-steps]  run the triage agent on an incident
+rootcause investigate [--scenario NAME] [--show-steps]  run the Log Analyst on an incident
 """
 
 import argparse
@@ -12,7 +12,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 
 from rootcause import __version__
-from rootcause.agents import Investigation, investigate
+from rootcause.agents import Investigation, analyze_logs
 from rootcause.config import MissingAPIKeyError, Settings
 from rootcause.llm import build_chat_model
 from rootcause.scenarios import available_scenarios, load_scenario
@@ -28,7 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask = commands.add_parser("ask", help="ask the model one question")
     ask.add_argument("question", help="the question to ask")
 
-    run = commands.add_parser("investigate", help="run the triage agent on a synthetic incident")
+    run = commands.add_parser("investigate", help="run the Log Analyst on a synthetic incident")
     run.add_argument(
         "--scenario", default=DEFAULT_SCENARIO, choices=available_scenarios(), help="incident to investigate"
     )
@@ -52,7 +52,7 @@ def print_steps(investigation: Investigation) -> None:
 def run_investigation(model: BaseChatModel, scenario_name: str, *, show_steps: bool) -> int:
     scenario = load_scenario(scenario_name)
     print(f"Investigating: {scenario.alert.title}\n")
-    result = investigate(model, scenario.logs, scenario.alert)
+    result = analyze_logs(model, scenario.logs, scenario.alert)
     if show_steps:
         print_steps(result)
     print(result.answer)

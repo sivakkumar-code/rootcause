@@ -77,6 +77,36 @@ class LogLine(_Model):
     attributes: dict[str, str] = Field(default_factory=dict)
 
 
+class LogSearchResult(_Model):
+    """Lines returned by a log search, plus how many lines matched in total (may be more than returned)."""
+
+    lines: tuple[LogLine, ...]
+    total_matches: int = Field(ge=0)
+
+    @property
+    def truncated(self) -> bool:
+        return self.total_matches > len(self.lines)
+
+
+class LogGroup(_Model):
+    """Log lines that share a message pattern (numbers replaced by #), e.g. 10x "POST /orders # in #ms"."""
+
+    level: LogLevel
+    pattern: str
+    example: str  # the first real message of the group, numbers included
+    count: int = Field(ge=1)
+    first_seen: AwareDatetime
+    last_seen: AwareDatetime
+
+
+class LogSummary(_Model):
+    """All matching lines grouped by pattern. `groups` may hold fewer than `total_groups` (only the biggest)."""
+
+    groups: tuple[LogGroup, ...]
+    total_lines: int = Field(ge=0)
+    total_groups: int = Field(ge=0)
+
+
 class MetricPoint(_Model):
     timestamp: AwareDatetime
     value: float
