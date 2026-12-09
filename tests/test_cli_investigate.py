@@ -1,0 +1,48 @@
+"""`rootcause investigate`, with a scripted fake model instead of Gemini."""
+
+import pytest
+from langchain_core.messages import AIMessage
+
+from fakes import ScriptedChatModel, tool_call
+from rootcause import cli
+from rootcause.config import Settings
+
+
+def use_scripted_model(monkeypatch: pytest.MonkeyPatch, *replies: AIMessage) -> None:
+    def factory(settings: Settings) -> ScriptedChatModel:
+        return ScriptedChatModel(list(replies))
+
+    monkeypatch.setattr(cli, "build_chat_model", factory)
+
+
+def test_investigate_prints_the_alert_and_the_answer(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    use_scripted_model(monkeypatch, AIMessage("Summary: looked at nothing."))
+    assert cli.main(["investigate"]) == 0
+    assert capsys.readouterr().out == (
+        "Investigating: checkout-api 5xx error rate 11.8% (threshold 5% for 3m)\n\nSummary: looked at nothing.\n"
+    )
+
+
+def test_show_steps_prints_tool_calls_and_results(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    use_scripted_model(
+        monkeypatch,
+        tool_call("search_logs", "c1", service="checkout-api", min_level="error", limit=2),
+        AIMessage("Summary: pool exhausted."),
+    )
+    assert cli.main(["investigate", "--show-steps"]) == 0
+    out = capsys.readouterr().out
+    assert "→ tool call: search_logs({'service': 'checkout-api', 'min_level': 'error', 'limit': 2})" in out
+    assert "← tool result:" in out
+    assert "    14:57:05 ERROR    Timeout acquiring DB connection after 2000ms" in out
+    assert out.rstrip().endswith("Summary: pool exhausted.")
+
+
+def test_unknown_scenario_is_rejected_by_the_parser(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main(["investigate", "--scenario", "nope"])
+    assert exit_info.value.code == 2
+    assert "invalid choice: 'nope'" in capsys.readouterr().err

@@ -61,6 +61,7 @@ cp .env.example .env            # add your Gemini key from https://aistudio.goog
 
 .venv/bin/pytest -q             # tests use fake models: no key needed
 .venv/bin/rootcause ask "What is the root cause of an incident?"
+.venv/bin/rootcause investigate --show-steps    # the agent investigates a synthetic incident
 ```
 
 ## Development
@@ -84,3 +85,4 @@ needs no API keys.
 | ✅ 00 | Python project, typed settings, first Gemini call, tests with a fake model |
 | ✅ 01 | Quality gates: ruff, mypy (strict), coverage ≥ 90%, pre-commit, GitHub Actions CI |
 | ✅ 02 | Domain models, connector interfaces (`LogSource`, `MetricSource`, `DeploySource`, `RunbookSource`), fixture connectors, and a reproducible synthetic incident (`checkout_db_pool`) |
+| ✅ 03 | First tool (`search_logs`) and a single triage agent; `rootcause investigate`; agent tests with a scripted fake model |
