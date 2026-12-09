@@ -47,6 +47,8 @@ def build_metrics_analyst(model: BaseChatModel, metrics: MetricSource, alert: Al
     )
 
 
-def analyze_metrics(model: BaseChatModel, metrics: MetricSource, alert: Alert, *, max_steps: int = 25) -> Investigation:
-    """Run the Metrics Analyst on one alert."""
-    return run_agent(build_metrics_analyst(model, metrics, alert), alert, max_steps=max_steps)
+def analyze_metrics(
+    model: BaseChatModel, metrics: MetricSource, alert: Alert, *, question: str | None = None, max_steps: int = 25
+) -> Investigation:
+    """Run the Metrics Analyst on one alert, optionally with a specific question from the Incident Commander."""
+    return run_agent(build_metrics_analyst(model, metrics, alert), alert, question=question, max_steps=max_steps)

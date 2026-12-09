@@ -43,6 +43,8 @@ def build_deploy_historian(model: BaseChatModel, deploys: DeploySource, alert: A
     )
 
 
-def review_deploys(model: BaseChatModel, deploys: DeploySource, alert: Alert, *, max_steps: int = 15) -> Investigation:
-    """Run the Deploy Historian on one alert."""
-    return run_agent(build_deploy_historian(model, deploys, alert), alert, max_steps=max_steps)
+def review_deploys(
+    model: BaseChatModel, deploys: DeploySource, alert: Alert, *, question: str | None = None, max_steps: int = 15
+) -> Investigation:
+    """Run the Deploy Historian on one alert, optionally with a specific question from the Incident Commander."""
+    return run_agent(build_deploy_historian(model, deploys, alert), alert, question=question, max_steps=max_steps)

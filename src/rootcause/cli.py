@@ -1,8 +1,8 @@
 """Command-line entry point.
 
 rootcause ask "your question"                          one question to the model
-rootcause investigate [--agent logs|metrics|deploys] [--scenario NAME] [--show-steps]
-    run one specialist agent on an incident (the supervisor that combines them comes in step 06)
+rootcause investigate [--agent commander|logs|metrics|deploys] [--scenario NAME] [--show-steps]
+    investigate an incident: the Incident Commander (default) asks the specialists; or run one specialist alone
 """
 
 import argparse
@@ -10,16 +10,16 @@ import sys
 from collections.abc import Sequence
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, ToolCall, ToolMessage
 
 from rootcause import __version__
-from rootcause.agents import Investigation, analyze_logs, analyze_metrics, review_deploys
+from rootcause.agents import Investigation, analyze_logs, analyze_metrics, investigate_incident, review_deploys
 from rootcause.config import MissingAPIKeyError, Settings
 from rootcause.llm import build_chat_model
 from rootcause.scenarios import available_scenarios, load_scenario
 
 DEFAULT_SCENARIO = "checkout_db_pool"
-SPECIALISTS = ("logs", "metrics", "deploys")
+AGENTS = ("commander", "logs", "metrics", "deploys")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -30,9 +30,12 @@ def build_parser() -> argparse.ArgumentParser:
     ask = commands.add_parser("ask", help="ask the model one question")
     ask.add_argument("question", help="the question to ask")
 
-    run = commands.add_parser("investigate", help="run one specialist agent on a synthetic incident")
+    run = commands.add_parser("investigate", help="investigate a synthetic incident")
     run.add_argument(
-        "--agent", default="logs", choices=SPECIALISTS, help="which specialist investigates (default: logs)"
+        "--agent",
+        default="commander",
+        choices=AGENTS,
+        help="who investigates: the Incident Commander (default), or one specialist alone",
     )
     run.add_argument(
         "--scenario", default=DEFAULT_SCENARIO, choices=available_scenarios(), help="incident to investigate"
@@ -41,23 +44,51 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def print_steps(investigation: Investigation) -> None:
-    """Print what the agent did: each tool call (name + arguments) and the tool's result."""
+def print_steps(investigation: Investigation, indent: str = "") -> None:
+    """Print what the agent did: each tool call and its result.
+
+    For the Incident Commander, each specialist's own steps are printed (indented) under the call that ran it.
+    """
+    calls: dict[str | None, ToolCall] = {}
+    unused = list(investigation.specialist_runs)
     for message in investigation.messages:
         if isinstance(message, AIMessage):
             for call in message.tool_calls:
-                print(f"→ tool call: {call['name']}({call['args']})")
+                calls[call["id"]] = call
+                print(f"{indent}→ tool call: {call['name']}({call['args']})")
         elif isinstance(message, ToolMessage):
-            print("← tool result:")
+            asked = calls.get(message.tool_call_id)
+            run = next(
+                (
+                    r
+                    for r in unused
+                    if asked is not None
+                    and r.specialist == asked["name"]
+                    and r.question == asked["args"].get("question")
+                ),
+                None,
+            )
+            if run is not None:
+                unused.remove(run)
+                finished = run.investigation is not None
+                print(f"{indent}    ┌ inside {run.specialist}:" + ("" if finished else " (did not finish)"))
+                if run.investigation is not None:
+                    print_steps(run.investigation, indent + "    │ ")
+            print(f"{indent}← tool result:")
             for line in message.text.splitlines():
-                print(f"    {line}")
-    print()
+                print(f"{indent}    {line}")
+    if not indent:
+        print()
 
 
 def run_investigation(model: BaseChatModel, scenario_name: str, *, agent: str, show_steps: bool) -> int:
     scenario = load_scenario(scenario_name)
     print(f"Investigating: {scenario.alert.title}  (agent: {agent})\n")
-    if agent == "metrics":
+    if agent == "commander":
+        result = investigate_incident(
+            model, scenario.alert, logs=scenario.logs, metrics=scenario.metrics, deploys=scenario.deploys
+        )
+    elif agent == "metrics":
         result = analyze_metrics(model, scenario.metrics, scenario.alert)
     elif agent == "deploys":
         result = review_deploys(model, scenario.deploys, scenario.alert)

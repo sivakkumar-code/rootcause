@@ -53,6 +53,8 @@ def build_log_analyst(model: BaseChatModel, logs: LogSource, alert: Alert) -> Co
     )
 
 
-def analyze_logs(model: BaseChatModel, logs: LogSource, alert: Alert, *, max_steps: int = 20) -> Investigation:
-    """Run the Log Analyst on one alert."""
-    return run_agent(build_log_analyst(model, logs, alert), alert, max_steps=max_steps)
+def analyze_logs(
+    model: BaseChatModel, logs: LogSource, alert: Alert, *, question: str | None = None, max_steps: int = 20
+) -> Investigation:
+    """Run the Log Analyst on one alert, optionally with a specific question from the Incident Commander."""
+    return run_agent(build_log_analyst(model, logs, alert), alert, question=question, max_steps=max_steps)

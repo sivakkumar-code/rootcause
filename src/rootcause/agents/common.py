@@ -1,6 +1,6 @@
 """Pieces every RootCause agent shares: how an alert is shown to the model, and how a run is returned."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from langgraph.graph.state import CompiledStateGraph
@@ -9,11 +9,24 @@ from rootcause.domain.models import Alert
 
 
 @dataclass(frozen=True)
+class SpecialistRun:
+    """One question the Incident Commander asked a specialist, and what happened (None = didn't finish)."""
+
+    specialist: str
+    question: str
+    investigation: "Investigation | None"
+
+
+@dataclass(frozen=True)
 class Investigation:
-    """The result of one agent run: the final answer plus every message, for display and tests."""
+    """The result of one agent run: the final answer plus every message, for display and tests.
+
+    For the Incident Commander, `specialist_runs` also holds each specialist it asked, with their own messages.
+    """
 
     answer: str
     messages: list[AnyMessage]
+    specialist_runs: list[SpecialistRun] = field(default_factory=list)
 
     @property
     def tool_calls(self) -> list[dict[str, object]]:
@@ -33,8 +46,20 @@ def alert_to_message(alert: Alert) -> str:
     )
 
 
-def run_agent(agent: CompiledStateGraph, alert: Alert, *, max_steps: int = 20) -> Investigation:  # type: ignore[type-arg]
-    """Give the alert to an agent and collect its run. `max_steps` stops an agent that never finishes."""
-    result = agent.invoke({"messages": [HumanMessage(alert_to_message(alert))]}, {"recursion_limit": max_steps})
+def run_agent(
+    agent: CompiledStateGraph,  # type: ignore[type-arg]
+    alert: Alert,
+    *,
+    question: str | None = None,
+    max_steps: int = 20,
+) -> Investigation:
+    """Give the alert (and optionally a question about it) to an agent and collect its run.
+
+    `max_steps` stops an agent that never finishes (LangGraph raises GraphRecursionError).
+    """
+    text = alert_to_message(alert)
+    if question:
+        text += f"\n\nQuestion from the Incident Commander: {question}"
+    result = agent.invoke({"messages": [HumanMessage(text)]}, {"recursion_limit": max_steps})
     messages: list[AnyMessage] = result["messages"]
     return Investigation(answer=messages[-1].text, messages=messages)
