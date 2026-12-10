@@ -30,16 +30,20 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal, TypedDict
+from uuid import UUID
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
 from langchain_core.utils.uuid import uuid7
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Send
 from pydantic import BaseModel, Field
 
-from rootcause.agents.common import Investigation, SpecialistRun, alert_to_message
+from rootcause.agents.common import Investigation, QuestionAnswer, SpecialistRun, alert_to_message
 from rootcause.agents.deploy_historian import review_deploys
 from rootcause.agents.log_analyst import analyze_logs
 from rootcause.agents.metrics_analyst import analyze_metrics
@@ -154,6 +158,9 @@ class CommanderState(TypedDict, total=False):
     report_attempts: int
     problems: list[str]
     report_error: str | None
+    done: bool  # the investigation finished (with or without a report): follow-up questions may be asked
+    question: str | None  # a follow-up question waiting for its answer
+    follow_ups: Annotated[list[QuestionAnswer], operator.add]
 
 
 class _Question(TypedDict):
@@ -259,34 +266,33 @@ def check_report(report: IncidentReport, runs: Sequence[SpecialistRun], runbooks
 # ---------- the graph ----------
 
 
-def investigate_incident(
-    model: BaseChatModel,
+class NoInvestigationError(RootCauseError):
+    """A follow-up question about an incident that has no finished investigation."""
+
+
+@dataclass
+class _Run:
+    """The ids of one run of the graph: what the nodes put in their logs."""
+
+    investigation_id: str
+    incident_id: str
+
+
+def _specialists(
+    worker: BaseChatModel,
     alert: Alert,
     *,
     logs: LogSource,
     metrics: MetricSource,
     deploys: DeploySource,
     runbooks: RunbookSource,
-    specialist_model: BaseChatModel | None = None,
-    specialist_max_steps: int | None = None,
-    resilience: Resilience = DEFAULT_RESILIENCE,
-) -> Investigation:
-    """Run the Incident Commander on one alert.
-
-    Never raises for model or tool failures: the result says what went wrong (`error`) and keeps whatever the
-    specialists finished (`specialist_runs`). `specialist_model` lets the specialists use a different model.
-    """
-    run_id = uuid7()  # the commander's run is the root of the trace, so this is also the LangSmith trace id
-    investigation_id = str(run_id)
-    log = get_logger()
-    log.info("investigation.started", extra={"investigation_id": investigation_id, "alert_id": alert.id})
-    started = time.perf_counter()
-    worker = specialist_model or model
-
+    resilience: Resilience,
+    specialist_max_steps: int | None,
+) -> dict[str, _Specialist]:
     def steps(default: int) -> int:
         return specialist_max_steps if specialist_max_steps is not None else default
 
-    specialists = {
+    return {
         s.name: s
         for s in [
             _Specialist(
@@ -318,10 +324,25 @@ def investigate_incident(
         ]
     }
 
+
+def _build_commander(
+    model: BaseChatModel,
+    alert: Alert,
+    *,
+    specialists: dict[str, _Specialist],
+    runbooks: RunbookSource | None,
+    resilience: Resilience,
+    checkpointer: BaseCheckpointSaver[str] | None,
+    run: _Run,
+) -> CompiledStateGraph:  # type: ignore[type-arg]
+    """The commander's graph. Investigating and answering follow-ups use the same graph, so a saved thread is always
+    read and written with the same shape. (Answering needs no specialists or runbooks: those nodes don't run.)"""
+    log = get_logger()
+
     def ask(specialist_name: str, question: str, round_number: int) -> SpecialistRun:
         """Run one specialist. Failures are recorded, never raised: one specialist can't stop the others."""
         specialist = specialists[specialist_name]
-        fields = {"investigation_id": investigation_id, "specialist": specialist.name, "round": round_number}
+        fields = {"investigation_id": run.investigation_id, "specialist": specialist.name, "round": round_number}
         log.info("specialist.started", extra=fields)
         began = time.perf_counter()
         try:
@@ -358,7 +379,7 @@ def investigate_incident(
         log.info(
             "commander.assessed",
             extra={
-                "investigation_id": investigation_id,
+                "investigation_id": run.investigation_id,
                 "round": round_number,
                 "follow_ups": len(assessment.follow_ups),
             },
@@ -392,34 +413,43 @@ def investigate_incident(
 
     def check(state: CommanderState) -> CommanderState:
         report = state.get("report")
+        attempt = state["report_attempts"]
         if report is None:
-            return {"problems": []}
+            return {"problems": [], "done": True}
+        assert runbooks is not None  # noqa: S101 - investigating always has runbooks (only answering doesn't)
         problems = check_report(report, state.get("runs", []), runbooks)
+        done = not problems or attempt >= MAX_REPORT_ATTEMPTS
         if not problems:
-            return {"problems": [], "decisions": [f"Report check (attempt {state['report_attempts']}): no problems."]}
+            return {"problems": [], "done": done, "decisions": [f"Report check (attempt {attempt}): no problems."]}
         log.warning(
             "commander.report_problems",
-            extra={
-                "investigation_id": investigation_id,
-                "problems": len(problems),
-                "attempt": state["report_attempts"],
-            },
+            extra={"investigation_id": run.investigation_id, "problems": len(problems), "attempt": attempt},
         )
         return {
             "problems": problems,
-            "decisions": [f"Report check (attempt {state['report_attempts']}): " + " ".join(problems)],
+            "done": done,
+            "decisions": [f"Report check (attempt {attempt}): " + " ".join(problems)],
         }
+
+    def answer_question(state: CommanderState) -> CommanderState:
+        question = state["question"] or ""
+        answer = model.invoke(_follow_up_messages(alert, state, question))
+        log.info("commander.answered", extra={"investigation_id": run.investigation_id, "incident_id": run.incident_id})
+        return {"follow_ups": [QuestionAnswer(question, answer.text)], "question": None}
 
     # --- edges ---
 
+    def start(state: CommanderState) -> str:
+        return "answer_question" if state.get("question") else "plan"
+
     def first_questions(state: CommanderState) -> list[Send]:
-        plan = state["evidence_plan"]
+        evidence_plan = state["evidence_plan"]
         return [
             Send("ask_specialist", _Question(specialist=specialist, question=question, round=1))
             for specialist, question in [
-                ("ask_log_analyst", plan.logs),
-                ("ask_metrics_analyst", plan.metrics),
-                ("ask_deploy_historian", plan.deploys),
+                ("ask_log_analyst", evidence_plan.logs),
+                ("ask_metrics_analyst", evidence_plan.metrics),
+                ("ask_deploy_historian", evidence_plan.deploys),
             ]
         ]
 
@@ -438,9 +468,7 @@ def investigate_incident(
         return "consult_runbooks"
 
     def after_check(state: CommanderState) -> str:
-        if state.get("problems") and state.get("report_attempts", 0) < MAX_REPORT_ATTEMPTS:
-            return "write_report"
-        return END
+        return END if state.get("done") else "write_report"
 
     graph = StateGraph(CommanderState)
     graph.add_node("plan", plan, retry_policy=resilience.retry_policy("incident_commander.plan"))
@@ -450,21 +478,100 @@ def investigate_incident(
     graph.add_node("consult_runbooks", consult_runbooks_node)
     graph.add_node("write_report", write_report, retry_policy=resilience.retry_policy("incident_commander.report"))
     graph.add_node("check_report", check)
-    graph.add_edge(START, "plan")
+    graph.add_node(
+        "answer_question", answer_question, retry_policy=resilience.retry_policy("incident_commander.answer")
+    )
+    graph.add_conditional_edges(START, start, ["plan", "answer_question"])
     graph.add_conditional_edges("plan", first_questions, ["ask_specialist"])
     graph.add_edge("ask_specialist", "assess")
     graph.add_conditional_edges("assess", after_assessment, ["ask_specialist", "consult_runbooks"])
     graph.add_edge("consult_runbooks", "write_report")
     graph.add_edge("write_report", "check_report")
     graph.add_conditional_edges("check_report", after_check, ["write_report", END])
-    commander = graph.compile(name="incident_commander")
+    graph.add_edge("answer_question", END)
+    return graph.compile(name="incident_commander", checkpointer=checkpointer)
+
+
+def _thread(alert: Alert) -> RunnableConfig:
+    """One saved thread per incident: the alert id."""
+    return {"configurable": {"thread_id": alert.id}}
+
+
+def _run_config(alert: Alert, run: _Run, run_id: UUID) -> RunnableConfig:
+    return {
+        **_thread(alert),
+        "run_id": run_id,  # the commander's run is the root of the trace, so this is also the LangSmith trace id
+        # inherited by every run inside the trace, so the specialists carry it too
+        "metadata": {"investigation_id": run.investigation_id, "alert_id": alert.id, "service": alert.service},
+    }
+
+
+def investigate_incident(
+    model: BaseChatModel,
+    alert: Alert,
+    *,
+    logs: LogSource,
+    metrics: MetricSource,
+    deploys: DeploySource,
+    runbooks: RunbookSource,
+    specialist_model: BaseChatModel | None = None,
+    specialist_max_steps: int | None = None,
+    resilience: Resilience = DEFAULT_RESILIENCE,
+    checkpointer: BaseCheckpointSaver[str] | None = None,
+    fresh: bool = False,
+) -> Investigation:
+    """Run the Incident Commander on one alert.
+
+    With a `checkpointer`, the investigation is saved after every step, in one thread per incident (the alert id):
+    an unfinished one is resumed where it stopped, a finished one is returned as stored (no model calls), and
+    `fresh=True` deletes the saved one and starts over. Without a checkpointer, nothing is saved.
+
+    Never raises for model or tool failures: the result says what went wrong (`error`) and keeps whatever the
+    specialists finished (`specialist_runs`). `specialist_model` lets the specialists use a different model.
+    """
+    run_id = uuid7()
+    run = _Run(investigation_id=str(run_id), incident_id=alert.id)
+    log = get_logger()
+    started = time.perf_counter()
+    commander = _build_commander(
+        model,
+        alert,
+        specialists=_specialists(
+            specialist_model or model,
+            alert,
+            logs=logs,
+            metrics=metrics,
+            deploys=deploys,
+            runbooks=runbooks,
+            resilience=resilience,
+            specialist_max_steps=specialist_max_steps,
+        ),
+        runbooks=runbooks,
+        resilience=resilience,
+        checkpointer=checkpointer,
+        run=run,
+    )
+    origin: Literal["new", "resumed", "stored"] = "new"
+    if checkpointer is not None:
+        if fresh:
+            checkpointer.delete_thread(alert.id)
+        saved = commander.get_state(_thread(alert)).values
+        if saved.get("done"):
+            log.info("investigation.stored", extra={"incident_id": alert.id})
+            return _result(saved, run, origin="stored")
+        if saved:
+            origin = "resumed"
+    log.info(
+        "investigation.started",
+        extra={"investigation_id": run.investigation_id, "alert_id": alert.id, "origin": origin},
+    )
 
     def finish(outcome: str, investigation: Investigation) -> Investigation:
         log.log(
             logging.INFO if outcome == "report" else logging.WARNING,
             "investigation.finished",
             extra={
-                "investigation_id": investigation_id,
+                "investigation_id": run.investigation_id,
                 "outcome": outcome,
                 "specialists_asked": len(investigation.specialist_runs),
                 "duration_s": _since(started),
@@ -472,21 +579,15 @@ def investigate_incident(
         )
         return investigation
 
-    # stream the state after every step, so a failure still leaves the specialist runs finished before it
+    # stream the state after every step, so a failure still returns the specialist runs finished before it
     state: dict[str, Any] = {}
     try:
         for latest in commander.stream(
-            {},
-            {
-                "run_id": run_id,
-                # inherited by every run inside the trace, so the specialists carry it too
-                "metadata": {"investigation_id": investigation_id, "alert_id": alert.id, "service": alert.service},
-            },
-            stream_mode="values",
+            None if origin == "resumed" else {}, _run_config(alert, run, run_id), stream_mode="values"
         ):
             state = latest
     except Exception as error:  # a provider error that survived the retries, an invalid plan, or a bug
-        log.error("investigation.error", extra={"investigation_id": investigation_id}, exc_info=True)
+        log.error("investigation.error", extra={"investigation_id": run.investigation_id}, exc_info=True)
         description = describe_error(error)
         return finish(
             "failed",
@@ -495,36 +596,81 @@ def investigate_incident(
                 messages=[],
                 specialist_runs=list(state.get("runs", [])),
                 error=description,
-                investigation_id=investigation_id,
+                investigation_id=run.investigation_id,
                 decisions=list(state.get("decisions", [])),
+                origin=origin,
             ),
         )
-    runs = list(state.get("runs", []))
-    decisions = list(state.get("decisions", []))
+    result = _result(state, run, origin=origin)
+    return finish("report" if result.report else "no_report", result)
+
+
+def _result(state: dict[str, Any], run: _Run, *, origin: Literal["new", "resumed", "stored"]) -> Investigation:
+    """The Investigation for a finished graph state (a report, or no report)."""
     report = state.get("report")
-    if report is None:
-        return finish(
-            "no_report",
-            Investigation(
-                answer=f"No report: {state.get('report_error') or 'the Incident Commander wrote no report'}.",
-                messages=[],
-                specialist_runs=runs,
-                investigation_id=investigation_id,
-                decisions=decisions,
-            ),
-        )
-    return finish(
-        "report",
-        Investigation(
-            answer=render_report(report),
-            messages=[],
-            specialist_runs=runs,
-            report=report,
-            investigation_id=investigation_id,
-            decisions=decisions,
-            warnings=list(state.get("problems", [])),
-        ),
+    answer = (
+        render_report(report)
+        if report is not None
+        else f"No report: {state.get('report_error') or 'the Incident Commander wrote no report'}."
     )
+    return Investigation(
+        answer=answer,
+        messages=[],
+        specialist_runs=list(state.get("runs", [])),
+        report=report,
+        investigation_id=run.investigation_id,
+        decisions=list(state.get("decisions", [])),
+        warnings=list(state.get("problems", [])) if report is not None else [],
+        origin=origin,
+        follow_ups=list(state.get("follow_ups", [])),
+    )
+
+
+FOLLOW_UP_TASK = """Answer the question about this investigation, using only the specialist reports, the report and \
+the earlier answers above. If they don't answer it, say so plainly, and say which specialist could find out. \
+Don't take actions."""
+
+
+def _follow_up_messages(alert: Alert, state: CommanderState, question: str) -> list[BaseMessage]:
+    report = state.get("report")
+    earlier = "\n\n".join(f"Q: {qa.question}\nA: {qa.answer}" for qa in state.get("follow_ups", [])) or "None."
+    return [
+        SystemMessage(COMMANDER_PROMPT),
+        HumanMessage(
+            f"{alert_to_message(alert)}\n\n# Specialist reports\n\n{_reports_text(state.get('runs', []))}\n\n"
+            f"# The report\n\n{render_report(report) if report else 'No report was written.'}\n\n"
+            f"# Earlier questions\n\n{earlier}\n\n# Question\n\n{question}\n\n# Your task\n{FOLLOW_UP_TASK}"
+        ),
+    ]
+
+
+def ask_about_incident(
+    model: BaseChatModel,
+    alert: Alert,
+    question: str,
+    *,
+    checkpointer: BaseCheckpointSaver[str],
+    resilience: Resilience = DEFAULT_RESILIENCE,
+) -> QuestionAnswer:
+    """Answer a follow-up question about the incident's finished investigation, and save it in the same thread.
+
+    Raises NoInvestigationError when there is no finished investigation to ask about. Model errors that survive
+    the retries are raised too (the caller reports them).
+    """
+    run_id = uuid7()
+    run = _Run(investigation_id=str(run_id), incident_id=alert.id)
+    commander = _build_commander(
+        model, alert, specialists={}, runbooks=None, resilience=resilience, checkpointer=checkpointer, run=run
+    )
+    saved = commander.get_state(_thread(alert)).values
+    if not saved.get("done"):
+        state = "is unfinished" if saved else "has not been investigated"
+        raise NoInvestigationError(
+            f"incident {alert.id} {state}. Run `rootcause investigate` first, then ask follow-up questions."
+        )
+    final = commander.invoke({"question": question}, _run_config(alert, run, run_id))
+    answered_question: QuestionAnswer = final["follow_ups"][-1]
+    return answered_question
 
 
 def _since(started: float) -> float:

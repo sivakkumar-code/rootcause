@@ -1,13 +1,17 @@
 """Command-line entry point.
 
 rootcause ask "your question"                          one question to the model
-rootcause investigate [--agent commander|logs|metrics|deploys|runbooks] [--scenario NAME] [--show-steps]
-    investigate an incident: the Incident Commander (default) asks the specialists; or run one specialist alone
+rootcause investigate [--agent commander|logs|metrics|deploys|runbooks] [--scenario NAME] [--show-steps] [--fresh]
+    investigate an incident: the Incident Commander (default) asks the specialists; or run one specialist alone.
+    The commander's investigation is saved: run it again to resume an unfinished one or see a finished one.
+rootcause followup "question" [--scenario NAME]       ask about a finished investigation
 """
 
 import argparse
 import sys
 from collections.abc import Sequence
+from contextlib import nullcontext
+from pathlib import Path
 
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
@@ -22,12 +26,19 @@ from rootcause.agents import (
     investigate_incident,
     review_deploys,
 )
-from rootcause.agents.commander import TITLES, answered, report_seen_by_commander
+from rootcause.agents.commander import (
+    TITLES,
+    NoInvestigationError,
+    answered,
+    ask_about_incident,
+    report_seen_by_commander,
+)
 from rootcause.agents.resilience import DEFAULT_RESILIENCE, Resilience, describe_error
 from rootcause.config import MissingAPIKeyError, Settings
 from rootcause.connectors.runbooks import EmbeddingRunbookSource
 from rootcause.llm import build_chat_model, build_embeddings
 from rootcause.logs import configure_logging, get_logger
+from rootcause.persistence import CHECKPOINT_FILE, open_checkpointer
 from rootcause.scenarios import available_scenarios, load_scenario
 from rootcause.tracing import configure_tracing, flush_traces
 
@@ -55,7 +66,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--show-steps", action="store_true", help="print every tool call and tool result")
     run.add_argument("--json", action="store_true", help="print the Incident Commander's report as JSON")
-    for sub in (ask, run):
+    run.add_argument(
+        "--fresh", action="store_true", help="investigate again, replacing the saved investigation of this incident"
+    )
+
+    follow_up = commands.add_parser("followup", help="ask a question about a finished investigation")
+    follow_up.add_argument("question", help="the question, e.g. 'Why was the payments-api deploy ruled out?'")
+    follow_up.add_argument(
+        "--scenario", default=DEFAULT_SCENARIO, choices=available_scenarios(), help="incident the question is about"
+    )
+    for sub in (ask, run, follow_up):
         sub.add_argument(
             "--log-level",
             choices=["OFF", "DEBUG", "INFO", "WARNING", "ERROR"],
@@ -108,6 +128,11 @@ def print_commander_steps(investigation: Investigation) -> None:
 
 EXIT_OK, EXIT_NO_REPORT, EXIT_FAILED = 0, 1, 2
 
+ORIGIN_NOTES = {
+    "resumed": "Resumed the unfinished investigation of {incident}: finished steps were not run again.",
+    "stored": "Shown from the saved investigation of {incident} (no model calls). Use --fresh to investigate again.",
+}
+
 
 def print_partial_results(investigation: Investigation) -> None:
     """After a failed or incomplete investigation, show what the specialists did manage to report."""
@@ -133,25 +158,33 @@ def run_investigation(
     as_json: bool = False,
     resilience: Resilience = DEFAULT_RESILIENCE,
     trace_project: str | None = None,
+    checkpoint_path: Path | None = None,
+    fresh: bool = False,
 ) -> int:
     """Run one investigation and print it. Returns the exit code: 0 report, 1 no report, 2 failed.
 
-    With `trace_project` (tracing on), the Incident Commander's trace id is printed on stderr.
+    With `checkpoint_path`, the Incident Commander's investigation is saved there (resumed if unfinished, shown as
+    stored if finished, unless `fresh`). With `trace_project` (tracing on), its trace id is printed on stderr.
     """
     scenario = load_scenario(scenario_name)
     runbooks = EmbeddingRunbookSource(scenario.runbooks, embeddings)
     print(f"Investigating: {scenario.alert.title}  (agent: {agent})\n")
     if agent == "commander":
-        result = investigate_incident(
-            model,
-            scenario.alert,
-            logs=scenario.logs,
-            metrics=scenario.metrics,
-            deploys=scenario.deploys,
-            runbooks=runbooks,
-            resilience=resilience,
-        )
-        if trace_project:  # stderr, so --json output stays pure JSON
+        with open_checkpointer(checkpoint_path) if checkpoint_path else nullcontext() as checkpointer:
+            result = investigate_incident(
+                model,
+                scenario.alert,
+                logs=scenario.logs,
+                metrics=scenario.metrics,
+                deploys=scenario.deploys,
+                runbooks=runbooks,
+                resilience=resilience,
+                checkpointer=checkpointer,
+                fresh=fresh,
+            )
+        if result.origin != "new":  # stderr, like the trace id, so --json output stays pure JSON
+            print(ORIGIN_NOTES[result.origin].format(incident=scenario.alert.id), file=sys.stderr)
+        if trace_project and result.origin != "stored":  # stderr, so --json output stays pure JSON
             print(f"LangSmith trace: {result.investigation_id} (project '{trace_project}')", file=sys.stderr)
     else:
         try:
@@ -196,6 +229,21 @@ def specialist_summary(investigation: Investigation) -> str:
     return "\nSpecialists asked: " + " · ".join(parts)
 
 
+def run_follow_up(
+    model: BaseChatModel, scenario_name: str, question: str, *, checkpoint_path: Path, resilience: Resilience
+) -> int:
+    """Answer a follow-up question about the incident's saved investigation. Exit code 1 if there is none."""
+    alert = load_scenario(scenario_name).alert
+    with open_checkpointer(checkpoint_path) as checkpointer:
+        try:
+            answered = ask_about_incident(model, alert, question, checkpointer=checkpointer, resilience=resilience)
+        except NoInvestigationError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return EXIT_NO_REPORT
+    print(answered.answer)
+    return EXIT_OK
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     settings = Settings()
@@ -216,6 +264,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         max_delay=settings.retry_max_delay_seconds,
     )
     try:
+        checkpoint_path = settings.data_dir / CHECKPOINT_FILE
         if embeddings is not None:  # the investigate command
             return run_investigation(
                 model,
@@ -226,6 +275,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 as_json=args.json,
                 resilience=resilience,
                 trace_project=settings.langsmith_project if tracing else None,
+                checkpoint_path=checkpoint_path,
+                fresh=args.fresh,
+            )
+        if args.command == "followup":
+            return run_follow_up(
+                model, args.scenario, args.question, checkpoint_path=checkpoint_path, resilience=resilience
             )
         reply = model.invoke(args.question)
         print(reply.text)

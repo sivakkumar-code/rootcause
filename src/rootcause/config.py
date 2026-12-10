@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     # turns runbook text into vectors for search (step 10); vectors of unchanged runbooks are cached on disk
     embedding_model: str = Field(default=DEFAULT_EMBEDDING_MODEL, validation_alias="ROOTCAUSE_EMBEDDING_MODEL")
     cache_dir: Path = Field(default=Path(".rootcause-cache"), validation_alias="ROOTCAUSE_CACHE_DIR")
+    # saved investigations (step 12): one thread per incident, so they can be resumed and asked about later
+    data_dir: Path = Field(default=Path(".rootcause-data"), validation_alias="ROOTCAUSE_DATA_DIR")
 
     # resilience: one model call may take at most this long, and failed calls are retried with a growing wait
     model_timeout_seconds: float = Field(default=60, gt=0, validation_alias="ROOTCAUSE_MODEL_TIMEOUT_SECONDS")

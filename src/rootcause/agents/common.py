@@ -1,6 +1,7 @@
 """Pieces every RootCause agent shares: how an alert is shown to the model, and how a run is returned."""
 
 from dataclasses import dataclass, field
+from typing import Literal
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from langgraph.graph.state import CompiledStateGraph
@@ -25,6 +26,14 @@ class SpecialistRun:
 
 
 @dataclass(frozen=True)
+class QuestionAnswer:
+    """A follow-up question about a finished investigation, and the Incident Commander's answer."""
+
+    question: str
+    answer: str
+
+
+@dataclass(frozen=True)
 class Investigation:
     """The result of one agent run: the final answer plus every message, for display and tests.
 
@@ -41,6 +50,10 @@ class Investigation:
     investigation_id: str = ""
     decisions: list[str] = field(default_factory=list)  # the commander's assessments and report checks, in order
     warnings: list[str] = field(default_factory=list)  # report problems still there after the last attempt
+    # "new": investigated now; "resumed": an unfinished investigation was continued; "stored": finished earlier,
+    # loaded from the checkpoint store without calling the model
+    origin: Literal["new", "resumed", "stored"] = "new"
+    follow_ups: list[QuestionAnswer] = field(default_factory=list)  # questions asked after it finished
 
     @property
     def tool_calls(self) -> list[dict[str, object]]:

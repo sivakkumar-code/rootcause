@@ -64,6 +64,8 @@ cp .env.example .env            # add your Gemini key from https://aistudio.goog
 .venv/bin/rootcause investigate --show-steps                # the Incident Commander asks the specialists
 .venv/bin/rootcause investigate --agent logs --show-steps   # or one specialist alone (logs, metrics, deploys, runbooks)
 .venv/bin/rootcause investigate --json                      # the report as JSON
+.venv/bin/rootcause followup "Why was the payments deploy ruled out?"   # ask about a finished investigation
+.venv/bin/rootcause investigate --fresh                     # investigations are saved; --fresh starts over
 ```
 
 ### Tracing (optional)
@@ -104,3 +106,4 @@ needs no API keys.
 | ✅ 09 | LangSmith tracing (optional, off by default): one trace per investigation with each specialist nested under the call that asked it, investigation metadata on every run, the trace id shared with the logs, traces flushed before exit; trace-shape tests with a mock LangSmith client |
 | ✅ 10 | Runbook Expert (RAG): runbooks split into sections, embedded with Gemini (`gemini-embedding-2`) and searched by meaning (`search_runbooks`, `read_runbook`); answers cite `[runbook > section]`; the report lists the runbooks its next steps follow; runbook vectors cached on disk; embedding calls get timeouts and retries; 10 runbooks including near-misses |
 | ✅ 11 | Incident Commander rebuilt as an explicit LangGraph `StateGraph`: fixed stages (plan → 3 specialists in parallel → assess, with up to 2 rounds of follow-ups → Runbook Expert, always → report → code check); the check sends a report back once if its evidence cites a specialist that gave no answer or a runbook the Runbook Expert didn't cite; retries per stage; `--show-steps` prints each round |
+| ✅ 12 | Saved investigations: a LangGraph SQLite checkpointer, one thread per incident; an unfinished investigation resumes without re-running finished steps, a finished one is shown from storage (no model calls, `--fresh` starts over); `rootcause followup` answers questions from the saved record and keeps them; only listed types can be loaded back |
