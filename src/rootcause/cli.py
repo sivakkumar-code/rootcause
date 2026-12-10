@@ -1,7 +1,7 @@
 """Command-line entry point.
 
 rootcause ask "your question"                          one question to the model
-rootcause investigate [--agent commander|logs|metrics|deploys] [--scenario NAME] [--show-steps]
+rootcause investigate [--agent commander|logs|metrics|deploys|runbooks] [--scenario NAME] [--show-steps]
     investigate an incident: the Incident Commander (default) asks the specialists; or run one specialist alone
 """
 
@@ -9,20 +9,29 @@ import argparse
 import sys
 from collections.abc import Sequence
 
+from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, ToolCall, ToolMessage
 
 from rootcause import __version__
-from rootcause.agents import Investigation, analyze_logs, analyze_metrics, investigate_incident, review_deploys
+from rootcause.agents import (
+    Investigation,
+    analyze_logs,
+    analyze_metrics,
+    consult_runbooks,
+    investigate_incident,
+    review_deploys,
+)
 from rootcause.agents.resilience import DEFAULT_RESILIENCE, Resilience, describe_error
 from rootcause.config import MissingAPIKeyError, Settings
-from rootcause.llm import build_chat_model
+from rootcause.connectors.runbooks import EmbeddingRunbookSource
+from rootcause.llm import build_chat_model, build_embeddings
 from rootcause.logs import configure_logging, get_logger
 from rootcause.scenarios import available_scenarios, load_scenario
 from rootcause.tracing import configure_tracing, flush_traces
 
 DEFAULT_SCENARIO = "checkout_db_pool"
-AGENTS = ("commander", "logs", "metrics", "deploys")
+AGENTS = ("commander", "logs", "metrics", "deploys", "runbooks")
 REPORT_TOOL = "IncidentReport"
 
 
@@ -107,6 +116,7 @@ _TITLES = {
     "ask_log_analyst": "Log Analyst",
     "ask_metrics_analyst": "Metrics Analyst",
     "ask_deploy_historian": "Deploy Historian",
+    "ask_runbook_expert": "Runbook Expert",
 }
 
 
@@ -128,6 +138,7 @@ def run_investigation(
     model: BaseChatModel,
     scenario_name: str,
     *,
+    embeddings: Embeddings,
     agent: str,
     show_steps: bool,
     as_json: bool = False,
@@ -139,6 +150,7 @@ def run_investigation(
     With `trace_project` (tracing on), the Incident Commander's trace id is printed on stderr.
     """
     scenario = load_scenario(scenario_name)
+    runbooks = EmbeddingRunbookSource(scenario.runbooks, embeddings)
     print(f"Investigating: {scenario.alert.title}  (agent: {agent})\n")
     if agent == "commander":
         result = investigate_incident(
@@ -147,6 +159,7 @@ def run_investigation(
             logs=scenario.logs,
             metrics=scenario.metrics,
             deploys=scenario.deploys,
+            runbooks=runbooks,
             resilience=resilience,
         )
         if trace_project:  # stderr, so --json output stays pure JSON
@@ -157,6 +170,8 @@ def run_investigation(
                 result = analyze_metrics(model, scenario.metrics, scenario.alert, resilience=resilience)
             elif agent == "deploys":
                 result = review_deploys(model, scenario.deploys, scenario.alert, resilience=resilience)
+            elif agent == "runbooks":
+                result = consult_runbooks(model, runbooks, scenario.alert, resilience=resilience)
             else:
                 result = analyze_logs(model, scenario.logs, scenario.alert, resilience=resilience)
         except Exception as error:  # a specialist run alone has no commander to report to
@@ -202,6 +217,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         tracing = configure_tracing(settings)
         model = build_chat_model(settings)
+        # only investigations search runbooks; building it makes no network call
+        embeddings = build_embeddings(settings) if args.command == "investigate" else None
     except MissingAPIKeyError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
@@ -212,10 +229,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         max_delay=settings.retry_max_delay_seconds,
     )
     try:
-        if args.command == "investigate":
+        if embeddings is not None:  # the investigate command
             return run_investigation(
                 model,
                 args.scenario,
+                embeddings=embeddings,
                 agent=args.agent,
                 show_steps=args.show_steps,
                 as_json=args.json,

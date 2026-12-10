@@ -1,10 +1,9 @@
 """In-memory connectors over fixture data: free, offline and deterministic (same answer every run)."""
 
 import re
-import tomllib
 from collections.abc import Iterable
 
-from rootcause.connectors.base import Keep, UnknownMetricError, UnknownRunbookError, UnknownServiceError
+from rootcause.connectors.base import Keep, UnknownMetricError, UnknownServiceError
 from rootcause.domain.models import (
     Deploy,
     LogGroup,
@@ -13,17 +12,10 @@ from rootcause.domain.models import (
     LogSearchResult,
     LogSummary,
     MetricSeries,
-    Runbook,
     TimeRange,
 )
 
-_WORD = re.compile(r"[a-z0-9]+")
 _NUMBER = re.compile(r"\d+")
-_FRONT_MATTER = re.compile(r"\A\+\+\+\n(?P<meta>.*?)\n\+\+\+\n(?P<body>.*)\Z", re.DOTALL)
-
-
-def _words(text: str) -> set[str]:
-    return set(_WORD.findall(text.lower()))
 
 
 def message_pattern(message: str) -> str:
@@ -128,37 +120,3 @@ class FixtureDeploySource:
         return [
             d for d in self._deploys if time_range.contains(d.deployed_at) and (service is None or d.service == service)
         ]
-
-
-class FixtureRunbookSource:
-    """Keyword search over runbooks. (Semantic search with embeddings replaces this in a later step.)"""
-
-    def __init__(self, runbooks: Iterable[Runbook]) -> None:
-        self._runbooks = {r.id: r for r in runbooks}
-
-    def get(self, runbook_id: str) -> Runbook:
-        try:
-            return self._runbooks[runbook_id]
-        except KeyError:
-            raise UnknownRunbookError(runbook_id) from None
-
-    def search(self, query: str, *, limit: int = 3) -> list[Runbook]:
-        if limit < 1:
-            raise ValueError("limit must be at least 1")
-        terms = _words(query)
-        scored: list[tuple[int, str]] = []
-        for runbook in self._runbooks.values():
-            title, tags, body = _words(runbook.title), _words(" ".join(runbook.tags)), _words(runbook.body)
-            score = sum(3 * (t in title) + 2 * (t in tags) + (t in body) for t in terms)
-            if score > 0:
-                scored.append((-score, runbook.id))  # best score first, then id for a stable order
-        return [self._runbooks[runbook_id] for _, runbook_id in sorted(scored)[:limit]]
-
-
-def runbook_from_markdown(text: str) -> Runbook:
-    """Parse a runbook file: TOML front matter between `+++` lines, then the Markdown body."""
-    match = _FRONT_MATTER.match(text)
-    if match is None:
-        raise ValueError("runbook must start with TOML front matter between '+++' lines")
-    meta = tomllib.loads(match["meta"])
-    return Runbook.model_validate({**meta, "body": match["body"].strip()})

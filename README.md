@@ -62,7 +62,7 @@ cp .env.example .env            # add your Gemini key from https://aistudio.goog
 .venv/bin/pytest -q             # tests use fake models: no key needed
 .venv/bin/rootcause ask "What is the root cause of an incident?"
 .venv/bin/rootcause investigate --show-steps                # the Incident Commander asks the specialists
-.venv/bin/rootcause investigate --agent logs --show-steps   # or one specialist alone (logs, metrics, deploys)
+.venv/bin/rootcause investigate --agent logs --show-steps   # or one specialist alone (logs, metrics, deploys, runbooks)
 .venv/bin/rootcause investigate --json                      # the report as JSON
 ```
 
@@ -102,3 +102,4 @@ needs no API keys.
 | ✅ 07 | Structured `IncidentReport` (validated fields: root cause, evidence by source and time, timeline, ruled out, confidence, next steps); invalid reports go back to the model to fix; `--json` output; exit code 1 when no report |
 | ✅ 08 | Error handling: retries with backoff for rate limits and other temporary failures, model-call timeouts, a failing specialist doesn't stop the investigation, partial results and exit codes (0 report, 1 no report, 2 failed) instead of tracebacks, tool bugs returned to the model, JSON logs (`--log-level`), failure tests with fake models |
 | ✅ 09 | LangSmith tracing (optional, off by default): one trace per investigation with each specialist nested under the call that asked it, investigation metadata on every run, the trace id shared with the logs, traces flushed before exit; trace-shape tests with a mock LangSmith client |
+| ✅ 10 | Runbook Expert (RAG): runbooks split into sections, embedded with Gemini (`gemini-embedding-2`) and searched by meaning (`search_runbooks`, `read_runbook`); answers cite `[runbook > section]`; the report lists the runbooks its next steps follow; runbook vectors cached on disk; embedding calls get timeouts and retries; 10 runbooks including near-misses |

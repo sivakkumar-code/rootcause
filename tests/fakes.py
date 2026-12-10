@@ -1,4 +1,4 @@
-"""A scripted fake chat model for agent tests: no network, no key, the same replies every run.
+"""Fakes for tests: a scripted chat model and a word-count embeddings model. No network, no key, same results.
 
 LangChain's GenericFakeChatModel can't be given tools (bind_tools raises NotImplementedError), and agents need
 that. This subclass accepts tools, replies with a fixed script of messages (including tool calls), and records
@@ -6,10 +6,12 @@ what it was sent so tests can check the prompts. A script entry can also be an e
 it, which is how tests simulate provider failures (rate limits, timeouts, bad keys) without a network.
 """
 
+import re
 from collections.abc import Sequence
 from typing import Any
 
 from langchain_core.callbacks import CallbackManagerForLLMRun
+from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
@@ -84,9 +86,37 @@ VALID_REPORT: dict[str, object] = {
     "confidence": "high",
     "confidence_reason": "logs, metrics and deploys agree on timing",
     "next_steps": ["Roll back checkout-api to v2.13.2"],
+    "runbooks": ["db-connection-pool-exhaustion", "rollback-a-deploy"],
 }
 
 
 def report_call(call_id: str = "r1", **overrides: object) -> AIMessage:
     """An AI message submitting the IncidentReport (VALID_REPORT, with any fields replaced)."""
     return tool_call("IncidentReport", call_id, **{**VALID_REPORT, **overrides})
+
+
+class WordEmbeddings(Embeddings):
+    """A fake embeddings model whose vectors count the words of a fixed vocabulary.
+
+    Texts that share vocabulary words get similar vectors, so search results are predictable in tests (LangChain's
+    DeterministicFakeEmbedding hashes the text, so its rankings mean nothing). Records every call.
+    """
+
+    def __init__(
+        self, vocabulary: Sequence[str] = ("pool", "connection", "rollback", "deploy", "disk", "memory")
+    ) -> None:
+        self.vocabulary = list(vocabulary)
+        self.document_calls: list[list[str]] = []
+        self.query_calls: list[str] = []
+
+    def _vector(self, text: str) -> list[float]:
+        words = re.findall(r"[a-z]+", text.lower())
+        return [float(words.count(w)) + 0.01 for w in self.vocabulary]  # + 0.01: never an all-zero vector
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        self.document_calls.append(list(texts))
+        return [self._vector(t) for t in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        self.query_calls.append(text)
+        return self._vector(text)

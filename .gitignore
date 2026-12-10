@@ -25,6 +25,7 @@ ROADMAP.md
 # local data
 *.sqlite
 *.db
+.rootcause-cache/
 
 # editors / OS
 .vscode/

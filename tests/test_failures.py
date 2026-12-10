@@ -10,11 +10,12 @@ import pytest
 from langchain_core.exceptions import ModelAuthenticationError, ModelConnectionError, ModelRateLimitError
 from langchain_core.messages import AIMessage, ToolMessage
 
-from fakes import FAST_RETRIES, VALID_REPORT, ScriptedChatModel, report_call, tool_call
+from fakes import FAST_RETRIES, VALID_REPORT, ScriptedChatModel, WordEmbeddings, report_call, tool_call
 from rootcause import cli
 from rootcause.agents import Investigation, analyze_logs, investigate_incident
 from rootcause.agents.resilience import describe_error, should_retry
 from rootcause.config import Settings
+from rootcause.connectors.runbooks import EmbeddingRunbookSource
 from rootcause.domain.models import LogSearchResult, LogSummary
 from rootcause.domain.report import IncidentReport
 from rootcause.llm import build_chat_model
@@ -36,6 +37,7 @@ def investigate(commander: ScriptedChatModel, specialists: ScriptedChatModel) ->
         logs=scenario.logs,
         metrics=scenario.metrics,
         deploys=scenario.deploys,
+        runbooks=EmbeddingRunbookSource(scenario.runbooks, WordEmbeddings()),
         specialist_model=specialists,
         resilience=FAST_RETRIES,
     )
@@ -148,6 +150,7 @@ def fast_settings(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def use_model(monkeypatch: pytest.MonkeyPatch, model: ScriptedChatModel) -> None:
     monkeypatch.setattr(cli, "build_chat_model", lambda settings: model)
+    monkeypatch.setattr(cli, "build_embeddings", lambda settings: WordEmbeddings())
 
 
 def test_failed_investigation_shows_partial_results_and_exits_2(

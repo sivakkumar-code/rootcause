@@ -13,10 +13,11 @@ from langchain_core.tracers.langchain import wait_for_all_tracers
 from langsmith import Client
 from langsmith.run_helpers import tracing_context
 
-from fakes import FAST_RETRIES, ScriptedChatModel, report_call, tool_call
+from fakes import FAST_RETRIES, ScriptedChatModel, WordEmbeddings, report_call, tool_call
 from rootcause import cli
 from rootcause.agents import Investigation, investigate_incident
 from rootcause.config import MissingAPIKeyError, Settings
+from rootcause.connectors.runbooks import EmbeddingRunbookSource
 from rootcause.scenarios import load_scenario
 from rootcause.tracing import configure_tracing, flush_traces
 
@@ -87,6 +88,7 @@ def investigate_with_one_specialist() -> Investigation:
         logs=scenario.logs,
         metrics=scenario.metrics,
         deploys=scenario.deploys,
+        runbooks=EmbeddingRunbookSource(scenario.runbooks, WordEmbeddings()),
         specialist_model=specialists,
         resilience=FAST_RETRIES,
     )
@@ -161,6 +163,7 @@ def test_cli_with_tracing_prints_the_trace_id_on_stderr_and_flushes(
     for name, value in {"LANGSMITH_TRACING": "true", "LANGSMITH_API_KEY": "test-key", "LANGSMITH_PROJECT": "p"}.items():
         monkeypatch.setenv(name, value)  # set through monkeypatch, so configure_tracing's writes are undone
     monkeypatch.setattr(cli, "build_chat_model", lambda settings: ScriptedChatModel([report_call()]))
+    monkeypatch.setattr(cli, "build_embeddings", lambda settings: WordEmbeddings())
     flushed: list[bool] = []
     monkeypatch.setattr(cli, "flush_traces", lambda: flushed.append(True))
     client = MagicMock(spec=Client)

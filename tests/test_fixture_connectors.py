@@ -8,18 +8,14 @@ from rootcause.connectors import (
     DeploySource,
     LogSource,
     MetricSource,
-    RunbookSource,
     UnknownMetricError,
-    UnknownRunbookError,
     UnknownServiceError,
 )
 from rootcause.connectors.fixtures import (
     FixtureDeploySource,
     FixtureLogSource,
     FixtureMetricSource,
-    FixtureRunbookSource,
     message_pattern,
-    runbook_from_markdown,
 )
 from rootcause.domain.models import (
     ChangeType,
@@ -29,7 +25,6 @@ from rootcause.domain.models import (
     LogSearchResult,
     MetricPoint,
     MetricSeries,
-    Runbook,
     TimeRange,
 )
 
@@ -194,56 +189,3 @@ def test_deploys_newest_first_and_filtered() -> None:
     assert [d.id for d in source.recent(window(0, 10), service="api")] == ["d3", "d1"]
     assert [d.id for d in source.recent(window(2, 4))] == ["d2"]
     assert source.recent(window(0, 10), service="never-deployed") == []
-
-
-# ---------- runbooks ----------
-
-POOL_RUNBOOK = """+++
-id = "pool"
-title = "Connection pool exhaustion"
-services = ["api"]
-tags = ["database", "timeout"]
-+++
-
-# Pool
-Requests time out waiting for a connection.
-"""
-
-
-def runbook(runbook_id: str, title: str, tags: tuple[str, ...] = (), body: str = "") -> Runbook:
-    return Runbook(id=runbook_id, title=title, services=("api",), tags=tags, body=body)
-
-
-def test_runbook_from_markdown() -> None:
-    parsed = runbook_from_markdown(POOL_RUNBOOK)
-    assert parsed.id == "pool"
-    assert parsed.services == ("api",)
-    assert parsed.tags == ("database", "timeout")
-    assert parsed.body.startswith("# Pool")
-
-
-def test_runbook_without_front_matter_is_rejected() -> None:
-    with pytest.raises(ValueError, match="TOML front matter"):
-        runbook_from_markdown("# just markdown\n")
-
-
-def test_runbook_search_ranks_title_and_tags_above_body() -> None:
-    source: RunbookSource = FixtureRunbookSource(
-        [
-            runbook("body-only", "Generic", body="a connection pool can be involved"),
-            runbook("pool", "Connection pool exhaustion", tags=("database",)),
-            runbook("unrelated", "Disk full", body="clean up logs"),
-        ]
-    )
-    assert [r.id for r in source.search("connection pool")] == ["pool", "body-only"]
-    assert [r.id for r in source.search("connection pool", limit=1)] == ["pool"]
-    assert source.search("kubernetes") == []
-
-
-def test_runbook_get() -> None:
-    source = FixtureRunbookSource([runbook("pool", "Pool")])
-    assert source.get("pool").title == "Pool"
-    with pytest.raises(UnknownRunbookError, match="unknown runbook 'nope'"):
-        source.get("nope")
-    with pytest.raises(ValueError, match="limit must be at least 1"):
-        source.search("pool", limit=0)

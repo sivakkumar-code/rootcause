@@ -141,3 +141,13 @@ class Runbook(_Model):
     services: tuple[str, ...]
     tags: tuple[str, ...]
     body: str
+
+
+class RunbookPassage(_Model):
+    """One section of a runbook, found by a search. `score` is the similarity to the query (higher is closer)."""
+
+    runbook_id: str
+    title: str
+    section: str  # the "## " heading the text is under, e.g. "Remediation"
+    text: str
+    score: float

@@ -3,6 +3,7 @@
 Secrets are stored as `SecretStr`, so printing or logging the settings shows `**********` instead of the key.
 """
 
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr
@@ -11,6 +12,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from rootcause.errors import RootCauseError
 
 DEFAULT_MODEL = "google_genai:gemini-3.5-flash-lite"
+DEFAULT_EMBEDDING_MODEL = "google_genai:gemini-embedding-2"
 
 
 class MissingAPIKeyError(RootCauseError):
@@ -24,6 +26,9 @@ class Settings(BaseSettings):
 
     google_api_key: SecretStr | None = Field(default=None, validation_alias="GOOGLE_API_KEY")
     model: str = Field(default=DEFAULT_MODEL, validation_alias="ROOTCAUSE_MODEL")
+    # turns runbook text into vectors for search (step 10); vectors of unchanged runbooks are cached on disk
+    embedding_model: str = Field(default=DEFAULT_EMBEDDING_MODEL, validation_alias="ROOTCAUSE_EMBEDDING_MODEL")
+    cache_dir: Path = Field(default=Path(".rootcause-cache"), validation_alias="ROOTCAUSE_CACHE_DIR")
 
     # resilience: one model call may take at most this long, and failed calls are retried with a growing wait
     model_timeout_seconds: float = Field(default=60, gt=0, validation_alias="ROOTCAUSE_MODEL_TIMEOUT_SECONDS")

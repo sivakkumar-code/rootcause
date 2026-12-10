@@ -8,7 +8,16 @@ backend: the same agent code works with fixture files, Grafana Loki, Datadog, â€
 from collections.abc import Sequence
 from typing import Literal, Protocol
 
-from rootcause.domain.models import Deploy, LogLevel, LogSearchResult, LogSummary, MetricSeries, Runbook, TimeRange
+from rootcause.domain.models import (
+    Deploy,
+    LogLevel,
+    LogSearchResult,
+    LogSummary,
+    MetricSeries,
+    Runbook,
+    RunbookPassage,
+    TimeRange,
+)
 from rootcause.errors import RootCauseError
 
 Keep = Literal["latest", "earliest"]
@@ -32,8 +41,8 @@ class UnknownMetricError(ConnectorError):
 
 
 class UnknownRunbookError(ConnectorError):
-    def __init__(self, runbook_id: str) -> None:
-        super().__init__(f"unknown runbook {runbook_id!r}")
+    def __init__(self, runbook_id: str, known: Sequence[str]) -> None:
+        super().__init__(f"unknown runbook {runbook_id!r}; known runbooks: {', '.join(sorted(known))}")
         self.runbook_id = runbook_id
 
 
@@ -90,8 +99,8 @@ class DeploySource(Protocol):
 
 
 class RunbookSource(Protocol):
-    def search(self, query: str, *, limit: int = 3) -> list[Runbook]:
-        """The most relevant runbooks for a free-text query, best match first. No match gives an empty list."""
+    def search(self, query: str, *, limit: int = 4) -> list[RunbookPassage]:
+        """The runbook sections closest in meaning to a free-text query, best match first."""
         ...
 
     def get(self, runbook_id: str) -> Runbook:

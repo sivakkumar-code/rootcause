@@ -1,6 +1,6 @@
 """The Incident Commander: a supervisor agent whose tools are the specialist agents ("sub-agents as tools").
 
-The commander never reads logs, metrics or deploys itself. It asks a specialist a question; the tool runs that
+The commander never reads logs, metrics, deploys or runbooks itself. It asks a specialist a question; the tool runs that
 specialist on the alert plus the question and returns only the specialist's final report. So each specialist's raw
 data stays in the specialist's own context, and the commander's context holds only the reports.
 
@@ -30,7 +30,8 @@ from rootcause.agents.deploy_historian import review_deploys
 from rootcause.agents.log_analyst import analyze_logs
 from rootcause.agents.metrics_analyst import analyze_metrics
 from rootcause.agents.resilience import DEFAULT_RESILIENCE, Resilience, describe_error
-from rootcause.connectors.base import DeploySource, LogSource, MetricSource
+from rootcause.agents.runbook_expert import consult_runbooks
+from rootcause.connectors.base import DeploySource, LogSource, MetricSource, RunbookSource
 from rootcause.domain.models import Alert
 from rootcause.domain.report import IncidentReport, render_report
 from rootcause.logs import get_logger
@@ -44,12 +45,16 @@ Your specialists (each one is a tool; give it one clear, specific question):
 - ask_log_analyst: reads the logs (errors, restarts, what happened when).
 - ask_metrics_analyst: reads the metrics (what changed, when, by how much; which services stayed healthy).
 - ask_deploy_historian: reads the deploy history (what was shipped before the alert).
+- ask_runbook_expert: knows the team's runbooks (what to check and do for known kinds of problems).
 
 Method:
 1. Get more than one kind of evidence: what happened (logs), when and how much (metrics), what changed (deploys).
 2. Compare the reports. A root cause is strong when different kinds of evidence tell the same story with the
    same timing. If they disagree, or something is missing, ask a specific follow-up question.
-3. Don't ask the same question twice. Stop when the evidence agrees, or when more questions won't help.
+3. When the evidence points to a cause, ask the Runbook Expert what our runbooks say to check and do. Tell it
+   what the evidence shows (symptoms, suspected cause, the deploy and versions involved); it can't see the
+   evidence itself. Base the next steps on its answer, and list the runbooks it cited.
+4. Don't ask the same question twice. Stop when the evidence agrees, or when more questions won't help.
 
 Rules:
 - Base your conclusion only on what the specialists report. Say which specialist each piece of evidence came from.
@@ -128,12 +133,13 @@ def investigate_incident(
     logs: LogSource,
     metrics: MetricSource,
     deploys: DeploySource,
+    runbooks: RunbookSource,
     specialist_model: BaseChatModel | None = None,
     specialist_max_steps: int | None = None,
     max_steps: int = 30,
     resilience: Resilience = DEFAULT_RESILIENCE,
 ) -> Investigation:
-    """Run the Incident Commander on one alert, with the three specialists as its tools.
+    """Run the Incident Commander on one alert, with the four specialists as its tools.
 
     Never raises for model or tool failures: the result says what went wrong (`error`) and keeps whatever the
     specialists finished (`specialist_runs`). `specialist_model` lets the specialists use a different model.
@@ -169,6 +175,13 @@ def investigate_incident(
             "Ask the Deploy Historian a question. It reads the deploy history and reports what was shipped "
             "before the alert, ranked as suspects.",
             lambda q: review_deploys(worker, deploys, alert, question=q, resilience=resilience, max_steps=steps(15)),
+        ),
+        _Specialist(
+            "ask_runbook_expert",
+            "Runbook Expert",
+            "Ask the Runbook Expert a question. It searches the team's runbooks and reports what they say to check "
+            "and do, citing each step. It can't see the evidence: tell it the symptoms and the suspected cause.",
+            lambda q: consult_runbooks(worker, runbooks, alert, question=q, resilience=resilience, max_steps=steps(15)),
         ),
     ]
     record: list[SpecialistRun] = []

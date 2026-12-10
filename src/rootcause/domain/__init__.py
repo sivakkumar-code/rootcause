@@ -12,6 +12,7 @@ from rootcause.domain.models import (
     MetricPoint,
     MetricSeries,
     Runbook,
+    RunbookPassage,
     Severity,
     TimeRange,
 )
@@ -32,6 +33,7 @@ __all__ = [
     "MetricSeries",
     "RuledOut",
     "Runbook",
+    "RunbookPassage",
     "Severity",
     "TimeRange",
     "TimelineEvent",

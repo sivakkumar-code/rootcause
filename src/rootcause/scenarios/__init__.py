@@ -13,15 +13,14 @@ from importlib import resources
 
 from pydantic import TypeAdapter
 
-from rootcause.connectors.base import DeploySource, LogSource, MetricSource, RunbookSource
+from rootcause.connectors.base import DeploySource, LogSource, MetricSource
 from rootcause.connectors.fixtures import (
     FixtureDeploySource,
     FixtureLogSource,
     FixtureMetricSource,
-    FixtureRunbookSource,
-    runbook_from_markdown,
 )
-from rootcause.domain.models import Alert, Deploy, LogLine, MetricSeries
+from rootcause.connectors.runbooks import runbook_from_markdown
+from rootcause.domain.models import Alert, Deploy, LogLine, MetricSeries, Runbook
 
 _ROOT = resources.files(__name__)
 _METRICS = TypeAdapter(list[MetricSeries])
@@ -30,14 +29,18 @@ _DEPLOYS = TypeAdapter(list[Deploy])
 
 @dataclass(frozen=True)
 class Scenario:
-    """An incident to investigate. The sources are typed as interfaces, so agents never see fixture classes."""
+    """An incident to investigate. The sources are typed as interfaces, so agents never see fixture classes.
+
+    `runbooks` are the documents themselves: searching them needs an embeddings model, so the search index
+    (`EmbeddingRunbookSource`) is built by whoever runs the investigation.
+    """
 
     name: str
     alert: Alert
     logs: LogSource
     metrics: MetricSource
     deploys: DeploySource
-    runbooks: RunbookSource
+    runbooks: tuple[Runbook, ...]
 
 
 def available_scenarios() -> list[str]:
@@ -56,5 +59,5 @@ def load_scenario(name: str) -> Scenario:
         logs=FixtureLogSource(logs),
         metrics=FixtureMetricSource(_METRICS.validate_json((folder / "metrics.json").read_text())),
         deploys=FixtureDeploySource(_DEPLOYS.validate_json((folder / "deploys.json").read_text())),
-        runbooks=FixtureRunbookSource(runbook_from_markdown(p.read_text()) for p in runbook_files),
+        runbooks=tuple(runbook_from_markdown(p.read_text()) for p in runbook_files),
     )

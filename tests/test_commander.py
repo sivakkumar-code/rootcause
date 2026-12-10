@@ -7,8 +7,9 @@ Specialists are asked in separate commander turns, which run one after another, 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
 
-from fakes import FAST_RETRIES, VALID_REPORT, ScriptedChatModel, report_call, tool_call
+from fakes import FAST_RETRIES, VALID_REPORT, ScriptedChatModel, WordEmbeddings, report_call, tool_call
 from rootcause.agents import COMMANDER_PROMPT, Investigation, alert_to_message, investigate_incident
+from rootcause.connectors.runbooks import EmbeddingRunbookSource
 from rootcause.domain.report import IncidentReport, render_report
 from rootcause.scenarios import Scenario, load_scenario
 
@@ -31,6 +32,7 @@ def run(
         logs=scenario.logs,
         metrics=scenario.metrics,
         deploys=scenario.deploys,
+        runbooks=EmbeddingRunbookSource(scenario.runbooks, WordEmbeddings()),
         specialist_model=specialists,
         max_steps=max_steps,
         specialist_max_steps=specialist_max_steps,
@@ -48,7 +50,13 @@ def test_commander_has_the_specialists_and_the_report_as_tools_and_its_own_promp
 
     result = run(scenario, commander, ScriptedChatModel([]))
 
-    assert commander.bound_tools == ["ask_log_analyst", "ask_metrics_analyst", "ask_deploy_historian", "IncidentReport"]
+    assert commander.bound_tools == [
+        "ask_log_analyst",
+        "ask_metrics_analyst",
+        "ask_deploy_historian",
+        "ask_runbook_expert",
+        "IncidentReport",
+    ]
     system, alert = commander.received[0][:2]
     assert isinstance(system, SystemMessage)
     assert system.text == COMMANDER_PROMPT
@@ -180,3 +188,25 @@ def test_too_short_a_question_is_sent_back_to_the_commander_as_an_error() -> Non
     assert error.status == "error"
     assert "String should have at least 5 characters" in error.text
     assert result.specialist_runs == []
+
+
+def test_the_runbook_expert_gets_the_commanders_question_and_searches_the_runbooks() -> None:
+    scenario = load_scenario("checkout_db_pool")
+    question = "Pool saturated after d-1042 raised workers to 32. What do our runbooks say to do?"
+    commander = ScriptedChatModel([ask("runbook_expert", "c1", question), report_call()])
+    specialists = ScriptedChatModel(
+        [
+            tool_call("search_runbooks", "s1", query="database connection pool saturated after a deploy"),
+            AIMessage("Summary: roll back d-1042 [rollback-a-deploy > Steps]."),
+        ]
+    )
+
+    result = run(scenario, commander, specialists)
+
+    assert specialists.bound_tools == ["search_runbooks", "read_runbook"]
+    assert specialists.received[0][1].text.endswith(f"Question from the Incident Commander: {question}")
+    assert [(r.specialist, r.question) for r in result.specialist_runs] == [("ask_runbook_expert", question)]
+    report = next(m.text for m in result.messages if isinstance(m, ToolMessage) and m.name == "ask_runbook_expert")
+    assert report == "Summary: roll back d-1042 [rollback-a-deploy > Steps]."
+    assert result.report is not None
+    assert result.report.runbooks == ["db-connection-pool-exhaustion", "rollback-a-deploy"]

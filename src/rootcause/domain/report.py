@@ -52,6 +52,10 @@ class IncidentReport(_ReportPart):
     confidence: Confidence = Field(description="How strongly the evidence supports the root cause.")
     confidence_reason: str = Field(min_length=5, description="Why this confidence level.")
     next_steps: list[str] = Field(min_length=1, description="What a human should do next. You take no actions.")
+    runbooks: list[str] = Field(
+        default_factory=list,
+        description="Ids of the runbooks the next steps follow, as the Runbook Expert gave them. Empty if none.",
+    )
 
 
 def render_report(report: IncidentReport) -> str:
@@ -68,5 +72,6 @@ def render_report(report: IncidentReport) -> str:
         f"Confidence: {report.confidence} — {report.confidence_reason}",
         "Next steps:",
         *(f"- {step}" for step in report.next_steps),
+        f"Runbooks: {', '.join(report.runbooks) or 'none'}",
     ]
     return "\n".join(lines)

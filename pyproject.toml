@@ -13,6 +13,7 @@ authors = [{ name = "Sivakkumar" }]
 dependencies = [
     "langchain>=1.5,<2",
     "langchain-google-genai>=4.5,<5",
+    "numpy>=2.0,<3",  # LangChain's in-memory vector store uses it for cosine similarity
     "pydantic>=2.10,<3",
     "pydantic-settings>=2.6,<3",
 ]

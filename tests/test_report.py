@@ -24,12 +24,19 @@ def test_a_valid_report_renders_as_readable_text() -> None:
         "Confidence: high — logs, metrics and deploys agree on timing",
         "Next steps:",
         "- Roll back checkout-api to v2.13.2",
+        "Runbooks: db-connection-pool-exhaustion, rollback-a-deploy",
     ]
 
 
 def test_nothing_ruled_out_is_shown_as_none() -> None:
     report = IncidentReport.model_validate({**VALID_REPORT, "ruled_out": []})
     assert "Ruled out:\n- none\n" in render_report(report)
+
+
+def test_runbooks_are_optional_and_shown_as_none() -> None:
+    report = IncidentReport.model_validate({k: v for k, v in VALID_REPORT.items() if k != "runbooks"})
+    assert report.runbooks == []
+    assert render_report(report).endswith("\nRunbooks: none")
 
 
 @pytest.mark.parametrize(

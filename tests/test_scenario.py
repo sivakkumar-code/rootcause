@@ -68,10 +68,19 @@ def test_red_herrings_stay_healthy(scenario: Scenario, incident_window: TimeRang
     assert max(p.value for p in db_connections.points) < 100  # the database itself is far from its limits
 
 
-def test_runbook_search_finds_the_pool_runbook_first(scenario: Scenario) -> None:
-    found = scenario.runbooks.search("timeout acquiring DB connection pool")
-    assert found[0].id == "db-connection-pool-exhaustion"
-    assert scenario.runbooks.get("rollback-a-deploy").title == "Roll back a deploy"
+def test_runbooks_are_loaded_in_file_order(scenario: Scenario) -> None:
+    assert [r.id for r in scenario.runbooks] == [
+        "database-overload",
+        "db-connection-pool-exhaustion",
+        "disk-full",
+        "high-latency-triage",
+        "memory-leak-oom",
+        "payment-provider-errors",
+        "queue-consumer-lag",
+        "rollback-a-deploy",
+        "tls-certificate-expiry",
+        "upstream-dependency-latency",
+    ]
 
 
 def test_committed_data_matches_the_generator(tmp_path: Path) -> None:

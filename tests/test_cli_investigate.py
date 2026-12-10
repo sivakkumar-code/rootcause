@@ -3,7 +3,7 @@
 import pytest
 from langchain_core.messages import AIMessage, ToolMessage
 
-from fakes import VALID_REPORT, ScriptedChatModel, report_call, tool_call
+from fakes import VALID_REPORT, ScriptedChatModel, WordEmbeddings, report_call, tool_call
 from rootcause import cli
 from rootcause.agents import Investigation, SpecialistRun
 from rootcause.config import Settings
@@ -15,6 +15,7 @@ def use_scripted_model(monkeypatch: pytest.MonkeyPatch, *replies: AIMessage) -> 
         return ScriptedChatModel(list(replies))
 
     monkeypatch.setattr(cli, "build_chat_model", factory)
+    monkeypatch.setattr(cli, "build_embeddings", lambda settings: WordEmbeddings())
 
 
 def test_investigate_prints_the_alert_and_the_answer(
@@ -58,6 +59,7 @@ def test_unknown_scenario_is_rejected_by_the_parser(capsys: pytest.CaptureFixtur
     [
         ("metrics", tool_call("list_metrics", "c1", service="checkout-api")),
         ("deploys", tool_call("recent_deploys", "c1")),
+        ("runbooks", tool_call("search_runbooks", "c1", query="database connection pool timeouts")),
     ],
 )
 def test_agent_option_runs_the_chosen_specialist(
@@ -98,7 +100,10 @@ def test_commander_show_steps_prints_each_specialist_inside_its_call(
     ]
     assert "→ submitted IncidentReport" in lines[9:]  # the second, accepted report
     assert "Returning structured response" not in "\n".join(lines)  # accepted reports aren't echoed
-    assert lines[-3] == "- Roll back checkout-api to v2.13.2"  # then the rendered report
+    assert lines[-4:-2] == [  # then the rendered report, ending with its runbooks
+        "- Roll back checkout-api to v2.13.2",
+        "Runbooks: db-connection-pool-exhaustion, rollback-a-deploy",
+    ]
     assert lines[-1] == "Specialists asked: Log Analyst ✓"  # and which specialists actually answered
 
 
