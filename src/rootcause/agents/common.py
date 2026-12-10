@@ -11,11 +11,15 @@ from rootcause.domain.report import IncidentReport
 
 @dataclass(frozen=True)
 class SpecialistRun:
-    """One question the Incident Commander asked a specialist, and what happened (None = didn't finish)."""
+    """One question the Incident Commander asked a specialist, and what happened.
+
+    `investigation` is None when the specialist didn't finish; `error` then says why.
+    """
 
     specialist: str
     question: str
     investigation: "Investigation | None"
+    error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -30,6 +34,8 @@ class Investigation:
     messages: list[AnyMessage]
     specialist_runs: list[SpecialistRun] = field(default_factory=list)
     report: IncidentReport | None = None
+    error: str | None = None  # set when the investigation failed (e.g. the model provider kept failing)
+    investigation_id: str = ""  # matches the investigation_id field in the logs
 
     @property
     def tool_calls(self) -> list[dict[str, object]]:

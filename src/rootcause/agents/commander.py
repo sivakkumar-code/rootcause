@@ -12,6 +12,9 @@ schema is offered as one more tool, invalid reports are sent back to the model t
 submits one is stopped by its step limit and returns "no report" instead of crashing.
 """
 
+import logging
+import time
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -26,9 +29,11 @@ from rootcause.agents.common import Investigation, SpecialistRun, run_agent
 from rootcause.agents.deploy_historian import review_deploys
 from rootcause.agents.log_analyst import analyze_logs
 from rootcause.agents.metrics_analyst import analyze_metrics
+from rootcause.agents.resilience import DEFAULT_RESILIENCE, Resilience, describe_error
 from rootcause.connectors.base import DeploySource, LogSource, MetricSource
 from rootcause.domain.models import Alert
 from rootcause.domain.report import IncidentReport, render_report
+from rootcause.logs import get_logger
 
 MIN_REPORT_CHARS = 20  # shorter final answers are treated as "no usable answer"
 
@@ -73,18 +78,34 @@ class _Specialist:
     run: Callable[[str], Investigation]
 
 
-def _specialist_tool(specialist: _Specialist, record: list[SpecialistRun]) -> BaseTool:
+def _specialist_tool(specialist: _Specialist, record: list[SpecialistRun], investigation_id: str) -> BaseTool:
+    log = get_logger()
+
     @tool(specialist.tool_name, args_schema=AskSpecialistInput, description=specialist.description)
     def ask(question: str) -> str:
+        fields = {"investigation_id": investigation_id, "specialist": specialist.tool_name}
+        log.info("specialist.started", extra=fields)
+        started = time.perf_counter()
         try:
             result = specialist.run(question)
         except GraphRecursionError:
-            record.append(SpecialistRun(specialist.tool_name, question, None))
+            record.append(SpecialistRun(specialist.tool_name, question, None, error="step limit reached"))
+            log.warning("specialist.step_limit", extra={**fields, "duration_s": _since(started)})
             return (
                 f"The {specialist.title} did not finish within its step limit. "
                 "Ask a narrower question, or rely on the other specialists."
             )
+        except Exception as error:  # a provider error that survived the retries, or a bug: don't stop the others
+            description = describe_error(error)
+            record.append(SpecialistRun(specialist.tool_name, question, None, error=description))
+            log.error(
+                "specialist.failed",
+                extra={**fields, "error": type(error).__name__, "duration_s": _since(started)},
+                exc_info=True,
+            )
+            return f"The {specialist.title} failed ({description}). Rely on the other specialists, or ask again later."
         record.append(SpecialistRun(specialist.tool_name, question, result))
+        log.info("specialist.finished", extra={**fields, "duration_s": _since(started)})
         report = result.answer.strip()
         if len(report) < MIN_REPORT_CHARS:
             return (
@@ -94,6 +115,10 @@ def _specialist_tool(specialist: _Specialist, record: list[SpecialistRun]) -> Ba
         return report
 
     return ask
+
+
+def _since(started: float) -> float:
+    return round(time.perf_counter() - started, 2)
 
 
 def investigate_incident(
@@ -106,64 +131,113 @@ def investigate_incident(
     specialist_model: BaseChatModel | None = None,
     specialist_max_steps: int | None = None,
     max_steps: int = 30,
+    resilience: Resilience = DEFAULT_RESILIENCE,
 ) -> Investigation:
     """Run the Incident Commander on one alert, with the three specialists as its tools.
 
-    `specialist_model` lets the specialists use a different model than the commander (same model by default).
+    Never raises for model or tool failures: the result says what went wrong (`error`) and keeps whatever the
+    specialists finished (`specialist_runs`). `specialist_model` lets the specialists use a different model.
     """
+    investigation_id = uuid.uuid4().hex[:12]
+    log = get_logger()
+    log.info("investigation.started", extra={"investigation_id": investigation_id, "alert_id": alert.id})
+    started = time.perf_counter()
     worker = specialist_model or model
-    limits = {} if specialist_max_steps is None else {"max_steps": specialist_max_steps}
+
+    def steps(default: int) -> int:
+        return specialist_max_steps if specialist_max_steps is not None else default
+
     specialists = [
         _Specialist(
             "ask_log_analyst",
             "Log Analyst",
             "Ask the Log Analyst a question. It reads the logs of any service around the alert and reports what "
             "happened and when (errors, restarts, new versions), quoting log lines.",
-            lambda q: analyze_logs(worker, logs, alert, question=q, **limits),
+            lambda q: analyze_logs(worker, logs, alert, question=q, resilience=resilience, max_steps=steps(20)),
         ),
         _Specialist(
             "ask_metrics_analyst",
             "Metrics Analyst",
             "Ask the Metrics Analyst a question. It reads the metrics of any service around the alert and reports "
             "what changed, when, and by how much, and which services stayed healthy.",
-            lambda q: analyze_metrics(worker, metrics, alert, question=q, **limits),
+            lambda q: analyze_metrics(worker, metrics, alert, question=q, resilience=resilience, max_steps=steps(25)),
         ),
         _Specialist(
             "ask_deploy_historian",
             "Deploy Historian",
             "Ask the Deploy Historian a question. It reads the deploy history and reports what was shipped "
             "before the alert, ranked as suspects.",
-            lambda q: review_deploys(worker, deploys, alert, question=q, **limits),
+            lambda q: review_deploys(worker, deploys, alert, question=q, resilience=resilience, max_steps=steps(15)),
         ),
     ]
     record: list[SpecialistRun] = []
     commander = create_agent(
         model,
-        tools=[_specialist_tool(s, record) for s in specialists],
+        tools=[_specialist_tool(s, record, investigation_id) for s in specialists],
         system_prompt=COMMANDER_PROMPT,
         response_format=ToolStrategy(IncidentReport),
+        middleware=resilience.middleware("incident_commander"),
         name="incident_commander",
     )
+
+    def finish(outcome: str, investigation: Investigation) -> Investigation:
+        log.log(
+            logging.INFO if outcome == "report" else logging.WARNING,
+            "investigation.finished",
+            extra={
+                "investigation_id": investigation_id,
+                "outcome": outcome,
+                "specialists_asked": len(record),
+                "duration_s": _since(started),
+            },
+        )
+        return investigation
+
     try:
         result = run_agent(commander, alert, max_steps=max_steps)
     except GraphRecursionError:
         # LangGraph raises without returning the conversation, so only the specialist runs are kept
-        return Investigation(
-            answer=f"No report: the Incident Commander did not submit an IncidentReport within {max_steps} steps.",
-            messages=[],
-            specialist_runs=list(record),
+        return finish(
+            "no_report",
+            Investigation(
+                answer=f"No report: the Incident Commander did not submit an IncidentReport within {max_steps} steps.",
+                messages=[],
+                specialist_runs=list(record),
+                investigation_id=investigation_id,
+            ),
+        )
+    except Exception as error:  # a provider error that survived the retries, or a bug
+        log.error("investigation.error", extra={"investigation_id": investigation_id}, exc_info=True)
+        description = describe_error(error)
+        return finish(
+            "failed",
+            Investigation(
+                answer=f"Investigation failed: {description}",
+                messages=[],
+                specialist_runs=list(record),
+                error=description,
+                investigation_id=investigation_id,
+            ),
         )
     if result.report is None:
         # Measured: with other tools available, a plain-text reply ends the agent without a structured response
-        return Investigation(
-            answer="No report: the Incident Commander finished without submitting an IncidentReport. "
-            f"Its last message was: {result.answer!r}",
+        return finish(
+            "no_report",
+            Investigation(
+                answer="No report: the Incident Commander finished without submitting an IncidentReport. "
+                f"Its last message was: {result.answer!r}",
+                messages=result.messages,
+                specialist_runs=list(record),
+                investigation_id=investigation_id,
+            ),
+        )
+    return finish(
+        "report",
+        Investigation(
+            answer=render_report(result.report),
             messages=result.messages,
             specialist_runs=list(record),
-        )
-    return Investigation(
-        answer=render_report(result.report),
-        messages=result.messages,
-        specialist_runs=list(record),
-        report=result.report,
+            report=result.report,
+            investigation_id=investigation_id,
+        ),
     )

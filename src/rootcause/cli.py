@@ -14,8 +14,10 @@ from langchain_core.messages import AIMessage, ToolCall, ToolMessage
 
 from rootcause import __version__
 from rootcause.agents import Investigation, analyze_logs, analyze_metrics, investigate_incident, review_deploys
+from rootcause.agents.resilience import DEFAULT_RESILIENCE, Resilience, describe_error
 from rootcause.config import MissingAPIKeyError, Settings
 from rootcause.llm import build_chat_model
+from rootcause.logs import configure_logging, get_logger
 from rootcause.scenarios import available_scenarios, load_scenario
 
 DEFAULT_SCENARIO = "checkout_db_pool"
@@ -43,6 +45,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--show-steps", action="store_true", help="print every tool call and tool result")
     run.add_argument("--json", action="store_true", help="print the Incident Commander's report as JSON")
+    for sub in (ask, run):
+        sub.add_argument(
+            "--log-level",
+            choices=["OFF", "DEBUG", "INFO", "WARNING", "ERROR"],
+            help="JSON logs on stderr from this level up (default: ROOTCAUSE_LOG_LEVEL, or OFF)",
+        )
     return parser
 
 
@@ -92,36 +100,97 @@ def print_steps(investigation: Investigation, indent: str = "") -> None:
         print()
 
 
+EXIT_OK, EXIT_NO_REPORT, EXIT_FAILED = 0, 1, 2
+
+_TITLES = {
+    "ask_log_analyst": "Log Analyst",
+    "ask_metrics_analyst": "Metrics Analyst",
+    "ask_deploy_historian": "Deploy Historian",
+}
+
+
+def print_partial_results(investigation: Investigation) -> None:
+    """After a failed or incomplete investigation, show what the specialists did manage to report."""
+    if not investigation.specialist_runs:
+        return
+    print("\nPartial results (specialist reports received before it stopped):")
+    for run in investigation.specialist_runs:
+        title = _TITLES.get(run.specialist, run.specialist)
+        if run.investigation is None:
+            print(f"\n## {title}: no report ({run.error})")
+        else:
+            print(f"\n## {title} (asked: {run.question})")
+            print(run.investigation.answer)
+
+
 def run_investigation(
-    model: BaseChatModel, scenario_name: str, *, agent: str, show_steps: bool, as_json: bool = False
+    model: BaseChatModel,
+    scenario_name: str,
+    *,
+    agent: str,
+    show_steps: bool,
+    as_json: bool = False,
+    resilience: Resilience = DEFAULT_RESILIENCE,
 ) -> int:
+    """Run one investigation and print it. Returns the exit code: 0 report, 1 no report, 2 failed."""
     scenario = load_scenario(scenario_name)
     print(f"Investigating: {scenario.alert.title}  (agent: {agent})\n")
     if agent == "commander":
         result = investigate_incident(
-            model, scenario.alert, logs=scenario.logs, metrics=scenario.metrics, deploys=scenario.deploys
+            model,
+            scenario.alert,
+            logs=scenario.logs,
+            metrics=scenario.metrics,
+            deploys=scenario.deploys,
+            resilience=resilience,
         )
-    elif agent == "metrics":
-        result = analyze_metrics(model, scenario.metrics, scenario.alert)
-    elif agent == "deploys":
-        result = review_deploys(model, scenario.deploys, scenario.alert)
     else:
-        result = analyze_logs(model, scenario.logs, scenario.alert)
+        try:
+            if agent == "metrics":
+                result = analyze_metrics(model, scenario.metrics, scenario.alert, resilience=resilience)
+            elif agent == "deploys":
+                result = review_deploys(model, scenario.deploys, scenario.alert, resilience=resilience)
+            else:
+                result = analyze_logs(model, scenario.logs, scenario.alert, resilience=resilience)
+        except Exception as error:  # a specialist run alone has no commander to report to
+            get_logger().error("specialist.failed", extra={"specialist": agent}, exc_info=True)
+            print(f"Investigation failed: {describe_error(error)}")
+            return EXIT_FAILED
     if show_steps:
         print_steps(result)
     if agent == "commander" and result.report is None:
         print(result.answer)
-        return 1  # the investigation produced no report: scripts and CI can tell
+        print_partial_results(result)
+        return EXIT_FAILED if result.error else EXIT_NO_REPORT
     if as_json and result.report is not None:
         print(result.report.model_dump_json(indent=2))
     else:
         print(result.answer)
-    return 0
+        if agent == "commander":
+            print(specialist_summary(result))
+    return EXIT_OK
+
+
+def specialist_summary(investigation: Investigation) -> str:
+    """Which specialists actually answered, from the recorded runs (code facts, not the model's own claims).
+
+    A report can cite "[metrics]" evidence even when the Metrics Analyst failed; this line lets a reader check.
+    """
+    if not investigation.specialist_runs:
+        return "\nSpecialists asked: none"
+    parts = [
+        f"{_TITLES.get(r.specialist, r.specialist)} ✓"
+        if r.investigation is not None
+        else f"{_TITLES.get(r.specialist, r.specialist)} ✗ ({r.error})"
+        for r in investigation.specialist_runs
+    ]
+    return "\nSpecialists asked: " + " · ".join(parts)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     settings = Settings()
+    configure_logging(args.log_level or settings.log_level)
 
     try:
         model = build_chat_model(settings)
@@ -129,12 +198,28 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"error: {error}", file=sys.stderr)
         return 1
 
-    if args.command == "investigate":
-        return run_investigation(model, args.scenario, agent=args.agent, show_steps=args.show_steps, as_json=args.json)
-
-    reply = model.invoke(args.question)
-    print(reply.text)
-    return 0
+    resilience = Resilience(
+        max_retries=settings.model_retries,
+        initial_delay=settings.retry_initial_delay_seconds,
+        max_delay=settings.retry_max_delay_seconds,
+    )
+    try:
+        if args.command == "investigate":
+            return run_investigation(
+                model,
+                args.scenario,
+                agent=args.agent,
+                show_steps=args.show_steps,
+                as_json=args.json,
+                resilience=resilience,
+            )
+        reply = model.invoke(args.question)
+        print(reply.text)
+        return EXIT_OK
+    except Exception as error:  # last resort: a one-line message for people, the details in the log
+        get_logger().error("cli.unexpected_error", exc_info=True)
+        print(f"error: {describe_error(error)}  (run with --log-level ERROR to see details)", file=sys.stderr)
+        return EXIT_FAILED
 
 
 if __name__ == "__main__":

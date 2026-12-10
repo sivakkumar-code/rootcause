@@ -5,6 +5,7 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.graph.state import CompiledStateGraph
 
 from rootcause.agents.common import Investigation, run_agent
+from rootcause.agents.resilience import DEFAULT_RESILIENCE, Resilience
 from rootcause.connectors.base import MetricSource
 from rootcause.domain.models import Alert
 from rootcause.tools.metrics import make_list_metrics_tool, make_query_metric_tool
@@ -37,18 +38,32 @@ Confidence: <low | medium | high>
 To confirm: <what logs or deploy data would confirm or rule this out>"""
 
 
-def build_metrics_analyst(model: BaseChatModel, metrics: MetricSource, alert: Alert) -> CompiledStateGraph:  # type: ignore[type-arg]
+def build_metrics_analyst(
+    model: BaseChatModel, metrics: MetricSource, alert: Alert, *, resilience: Resilience = DEFAULT_RESILIENCE
+) -> CompiledStateGraph:  # type: ignore[type-arg]
     """The Metrics Analyst for one alert: list_metrics + query_metric around the alert's time."""
     return create_agent(
         model,
         tools=[make_list_metrics_tool(metrics), make_query_metric_tool(metrics, alert_time=alert.fired_at)],
         system_prompt=METRICS_ANALYST_PROMPT,
+        middleware=resilience.middleware("metrics_analyst"),
         name="metrics_analyst",
     )
 
 
 def analyze_metrics(
-    model: BaseChatModel, metrics: MetricSource, alert: Alert, *, question: str | None = None, max_steps: int = 25
+    model: BaseChatModel,
+    metrics: MetricSource,
+    alert: Alert,
+    *,
+    question: str | None = None,
+    resilience: Resilience = DEFAULT_RESILIENCE,
+    max_steps: int = 25,
 ) -> Investigation:
     """Run the Metrics Analyst on one alert, optionally with a specific question from the Incident Commander."""
-    return run_agent(build_metrics_analyst(model, metrics, alert), alert, question=question, max_steps=max_steps)
+    return run_agent(
+        build_metrics_analyst(model, metrics, alert, resilience=resilience),
+        alert,
+        question=question,
+        max_steps=max_steps,
+    )

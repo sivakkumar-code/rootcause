@@ -4,9 +4,10 @@ Two scripted fake models: one plays the commander, one plays the specialists (in
 Specialists are asked in separate commander turns, which run one after another, so the script order is fixed.
 """
 
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
 
-from fakes import VALID_REPORT, ScriptedChatModel, report_call, tool_call
+from fakes import FAST_RETRIES, VALID_REPORT, ScriptedChatModel, report_call, tool_call
 from rootcause.agents import COMMANDER_PROMPT, Investigation, alert_to_message, investigate_incident
 from rootcause.domain.report import IncidentReport, render_report
 from rootcause.scenarios import Scenario, load_scenario
@@ -16,7 +17,14 @@ DEPLOY_REPORT = "Summary: d-1042 at 14:55 raised checkout-api worker concurrency
 EXPECTED = IncidentReport.model_validate(VALID_REPORT)
 
 
-def run(scenario: Scenario, commander: ScriptedChatModel, specialists: ScriptedChatModel, **kw: int) -> Investigation:
+def run(
+    scenario: Scenario,
+    commander: BaseChatModel,
+    specialists: BaseChatModel,
+    *,
+    max_steps: int = 30,
+    specialist_max_steps: int | None = None,
+) -> Investigation:
     return investigate_incident(
         commander,
         scenario.alert,
@@ -24,7 +32,9 @@ def run(scenario: Scenario, commander: ScriptedChatModel, specialists: ScriptedC
         metrics=scenario.metrics,
         deploys=scenario.deploys,
         specialist_model=specialists,
-        **kw,
+        max_steps=max_steps,
+        specialist_max_steps=specialist_max_steps,
+        resilience=FAST_RETRIES,
     )
 
 

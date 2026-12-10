@@ -9,11 +9,12 @@ from collections.abc import Sequence
 from typing import Literal, Protocol
 
 from rootcause.domain.models import Deploy, LogLevel, LogSearchResult, LogSummary, MetricSeries, Runbook, TimeRange
+from rootcause.errors import RootCauseError
 
 Keep = Literal["latest", "earliest"]
 
 
-class ConnectorError(Exception):
+class ConnectorError(RootCauseError):
     """Base class for errors a connector reports to its caller (later: to an agent, as a tool result)."""
 
 

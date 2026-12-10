@@ -5,6 +5,7 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.graph.state import CompiledStateGraph
 
 from rootcause.agents.common import Investigation, run_agent
+from rootcause.agents.resilience import DEFAULT_RESILIENCE, Resilience
 from rootcause.connectors.base import DeploySource
 from rootcause.domain.models import Alert
 from rootcause.tools.deploys import make_recent_deploys_tool
@@ -33,18 +34,32 @@ Confidence: <low | medium | high>
 To confirm: <what logs or metrics would confirm or rule out the top suspect>"""
 
 
-def build_deploy_historian(model: BaseChatModel, deploys: DeploySource, alert: Alert) -> CompiledStateGraph:  # type: ignore[type-arg]
+def build_deploy_historian(
+    model: BaseChatModel, deploys: DeploySource, alert: Alert, *, resilience: Resilience = DEFAULT_RESILIENCE
+) -> CompiledStateGraph:  # type: ignore[type-arg]
     """The Deploy Historian for one alert: recent_deploys before the alert's time."""
     return create_agent(
         model,
         tools=[make_recent_deploys_tool(deploys, alert_time=alert.fired_at)],
         system_prompt=DEPLOY_HISTORIAN_PROMPT,
+        middleware=resilience.middleware("deploy_historian"),
         name="deploy_historian",
     )
 
 
 def review_deploys(
-    model: BaseChatModel, deploys: DeploySource, alert: Alert, *, question: str | None = None, max_steps: int = 15
+    model: BaseChatModel,
+    deploys: DeploySource,
+    alert: Alert,
+    *,
+    question: str | None = None,
+    resilience: Resilience = DEFAULT_RESILIENCE,
+    max_steps: int = 15,
 ) -> Investigation:
     """Run the Deploy Historian on one alert, optionally with a specific question from the Incident Commander."""
-    return run_agent(build_deploy_historian(model, deploys, alert), alert, question=question, max_steps=max_steps)
+    return run_agent(
+        build_deploy_historian(model, deploys, alert, resilience=resilience),
+        alert,
+        question=question,
+        max_steps=max_steps,
+    )

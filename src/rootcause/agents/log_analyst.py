@@ -9,6 +9,7 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.graph.state import CompiledStateGraph
 
 from rootcause.agents.common import Investigation, run_agent
+from rootcause.agents.resilience import DEFAULT_RESILIENCE, Resilience
 from rootcause.connectors.base import LogSource
 from rootcause.domain.models import Alert
 from rootcause.tools.logs import make_search_logs_tool, make_summarize_logs_tool
@@ -40,7 +41,9 @@ Confidence: <low | medium | high>
 To confirm: <what metrics or deploy data would confirm or rule this out>"""
 
 
-def build_log_analyst(model: BaseChatModel, logs: LogSource, alert: Alert) -> CompiledStateGraph:  # type: ignore[type-arg]
+def build_log_analyst(
+    model: BaseChatModel, logs: LogSource, alert: Alert, *, resilience: Resilience = DEFAULT_RESILIENCE
+) -> CompiledStateGraph:  # type: ignore[type-arg]
     """The Log Analyst for one alert: summarize_logs + search_logs over `logs`, around the alert's time."""
     return create_agent(
         model,
@@ -49,12 +52,21 @@ def build_log_analyst(model: BaseChatModel, logs: LogSource, alert: Alert) -> Co
             make_search_logs_tool(logs, alert_time=alert.fired_at),
         ],
         system_prompt=LOG_ANALYST_PROMPT,
+        middleware=resilience.middleware("log_analyst"),
         name="log_analyst",
     )
 
 
 def analyze_logs(
-    model: BaseChatModel, logs: LogSource, alert: Alert, *, question: str | None = None, max_steps: int = 20
+    model: BaseChatModel,
+    logs: LogSource,
+    alert: Alert,
+    *,
+    question: str | None = None,
+    resilience: Resilience = DEFAULT_RESILIENCE,
+    max_steps: int = 20,
 ) -> Investigation:
     """Run the Log Analyst on one alert, optionally with a specific question from the Incident Commander."""
-    return run_agent(build_log_analyst(model, logs, alert), alert, question=question, max_steps=max_steps)
+    return run_agent(
+        build_log_analyst(model, logs, alert, resilience=resilience), alert, question=question, max_steps=max_steps
+    )

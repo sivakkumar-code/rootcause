@@ -25,7 +25,7 @@ def test_investigate_prints_the_alert_and_the_answer(
     assert capsys.readouterr().out == (
         "Investigating: checkout-api 5xx error rate 11.8% (threshold 5% for 3m)  (agent: commander)\n\n"
         + render_report(IncidentReport.model_validate(VALID_REPORT))
-        + "\n"
+        + "\n\nSpecialists asked: none\n"
     )
 
 
@@ -98,7 +98,8 @@ def test_commander_show_steps_prints_each_specialist_inside_its_call(
     ]
     assert "→ submitted IncidentReport" in lines[9:]  # the second, accepted report
     assert "Returning structured response" not in "\n".join(lines)  # accepted reports aren't echoed
-    assert lines[-1] == "- Roll back checkout-api to v2.13.2"  # then the rendered report
+    assert lines[-3] == "- Roll back checkout-api to v2.13.2"  # then the rendered report
+    assert lines[-1] == "Specialists asked: Log Analyst ✓"  # and which specialists actually answered
 
 
 def test_print_steps_marks_a_specialist_that_did_not_finish(capsys: pytest.CaptureFixture[str]) -> None:
