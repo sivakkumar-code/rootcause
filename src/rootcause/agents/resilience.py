@@ -17,6 +17,7 @@ from typing import Any
 from langchain.agents.middleware import AgentMiddleware, ModelRetryMiddleware, wrap_tool_call
 from langchain_core.exceptions import ModelError
 from langchain_core.messages import ToolMessage
+from langgraph.types import RetryPolicy
 
 from rootcause.logs import get_logger
 from rootcause.tools.logs import shorten
@@ -44,6 +45,23 @@ class Resilience:
             _tool_errors_as_messages(agent_name),
         ]
 
+    def retry_policy(self, node_name: str) -> RetryPolicy:
+        """Retries for a graph node that calls a model (the Incident Commander's stages).
+
+        A retry re-runs the whole node, so it retries only provider errors marked retryable (rate limits,
+        timeouts, connection and server errors), never a bug in our own code, which would fail the same way again.
+        """
+        return RetryPolicy(
+            max_attempts=self.max_retries + 1,  # the first try plus the retries
+            initial_interval=self.initial_delay,
+            backoff_factor=2.0,
+            max_interval=self.max_delay,
+            # LangGraph's jitter adds up to 1 s to every wait (random.uniform(0, 1), measured in langgraph 1.3), even
+            # a wait of 0; so it's on only when there are delays to spread out
+            jitter=self.initial_delay > 0,
+            retry_on=_logged_retry_rule(node_name, rule=_provider_error_is_retryable),
+        )
+
 
 DEFAULT_RESILIENCE = Resilience()
 
@@ -58,9 +76,15 @@ def should_retry(error: Exception) -> bool:
     return True
 
 
-def _logged_retry_rule(agent_name: str) -> Callable[[Exception], bool]:
+def _provider_error_is_retryable(error: Exception) -> bool:
+    return isinstance(error, ModelError) and error.is_retryable
+
+
+def _logged_retry_rule(
+    agent_name: str, rule: Callable[[Exception], bool] = should_retry
+) -> Callable[[Exception], bool]:
     def retry_on(error: Exception) -> bool:
-        retry = should_retry(error)
+        retry = rule(error)
         get_logger().warning(
             "model.call_failed", extra={"agent": agent_name, "error": type(error).__name__, "will_retry": retry}
         )

@@ -13,7 +13,7 @@ from langchain_core.tracers.langchain import wait_for_all_tracers
 from langsmith import Client
 from langsmith.run_helpers import tracing_context
 
-from fakes import FAST_RETRIES, ScriptedChatModel, WordEmbeddings, report_call, tool_call
+from fakes import FAST_RETRIES, LOG_REPORT, WordEmbeddings, happy_team, tool_call
 from rootcause import cli
 from rootcause.agents import Investigation, investigate_incident
 from rootcause.config import MissingAPIKeyError, Settings
@@ -71,25 +71,15 @@ def test_the_langsmith_key_is_hidden_when_settings_are_printed(monkeypatch: pyte
 # --- the trace of one investigation --------------------------------------------------------------------------------
 
 
-def investigate_with_one_specialist() -> Investigation:
+def investigate() -> Investigation:
     scenario = load_scenario("checkout_db_pool")
-    commander = ScriptedChatModel(
-        [tool_call("ask_log_analyst", "c1", question="What happened before the errors?"), report_call()]
-    )
-    specialists = ScriptedChatModel(
-        [
-            tool_call("summarize_logs", "s1", service="checkout-api"),
-            AIMessage("Summary: the pool was full at 14:56, right after v2.14.0 started."),
-        ]
-    )
     return investigate_incident(
-        commander,
+        happy_team(logs=[tool_call("summarize_logs", "s1", service="checkout-api"), AIMessage(LOG_REPORT)]),
         scenario.alert,
         logs=scenario.logs,
         metrics=scenario.metrics,
         deploys=scenario.deploys,
         runbooks=EmbeddingRunbookSource(scenario.runbooks, WordEmbeddings()),
-        specialist_model=specialists,
         resilience=FAST_RETRIES,
     )
 
@@ -112,7 +102,7 @@ def parent_names(run: dict[str, Any], runs: dict[str, dict[str, Any]]) -> list[s
 def test_one_investigation_is_one_trace_rooted_at_the_commander() -> None:
     client = MagicMock(spec=Client)
     with tracing_context(enabled=True, client=client, project_name="test-project"):
-        result = investigate_with_one_specialist()
+        result = investigate()
 
     runs = traced_runs(client)
     roots = [r for r in runs.values() if not r.get("parent_run_id")]
@@ -122,24 +112,28 @@ def test_one_investigation_is_one_trace_rooted_at_the_commander() -> None:
     assert {r["session_name"] for r in runs.values()} == {"test-project"}
 
 
-def test_a_specialist_is_nested_under_the_tool_call_that_asked_it() -> None:
+def test_each_stage_is_a_step_of_the_commander_and_each_specialist_is_inside_the_stage_that_asked_it() -> None:
     client = MagicMock(spec=Client)
     with tracing_context(enabled=True, client=client, project_name="test-project"):
-        investigate_with_one_specialist()
+        investigate()
 
     runs = traced_runs(client)
-    log_analyst = next(r for r in runs.values() if r["name"] == "log_analyst")
-    # the resilience middleware that wraps every tool call shows up as its own run
-    commander_side = ["ask_log_analyst", "tool_errors_as_messages.wrap_tool_call", "tools", "incident_commander"]
-    assert parent_names(log_analyst, runs) == commander_side
-    summarize = next(r for r in runs.values() if r["name"] == "summarize_logs")
-    assert parent_names(summarize, runs)[-5:] == ["log_analyst", *commander_side]
+
+    def parents_of(name: str) -> list[str]:
+        return parent_names(next(r for r in runs.values() if r["name"] == name), runs)
+
+    for stage in ["plan", "assess", "consult_runbooks", "write_report", "check_report"]:
+        assert parents_of(stage) == ["incident_commander"], stage
+    for specialist in ["log_analyst", "metrics_analyst", "deploy_historian"]:
+        assert parents_of(specialist) == ["ask_specialist", "incident_commander"], specialist
+    assert parents_of("runbook_expert") == ["consult_runbooks", "incident_commander"]
+    assert parents_of("summarize_logs")[-3:] == ["log_analyst", "ask_specialist", "incident_commander"]
 
 
 def test_every_run_carries_the_investigation_metadata() -> None:
     client = MagicMock(spec=Client)
     with tracing_context(enabled=True, client=client, project_name="test-project"):
-        result = investigate_with_one_specialist()
+        result = investigate()
 
     expected = {"investigation_id": result.investigation_id, "alert_id": "alrt-7731", "service": "checkout-api"}
     for run in traced_runs(client).values():
@@ -162,7 +156,7 @@ def test_cli_with_tracing_prints_the_trace_id_on_stderr_and_flushes(
 ) -> None:
     for name, value in {"LANGSMITH_TRACING": "true", "LANGSMITH_API_KEY": "test-key", "LANGSMITH_PROJECT": "p"}.items():
         monkeypatch.setenv(name, value)  # set through monkeypatch, so configure_tracing's writes are undone
-    monkeypatch.setattr(cli, "build_chat_model", lambda settings: ScriptedChatModel([report_call()]))
+    monkeypatch.setattr(cli, "build_chat_model", lambda settings: happy_team())
     monkeypatch.setattr(cli, "build_embeddings", lambda settings: WordEmbeddings())
     flushed: list[bool] = []
     monkeypatch.setattr(cli, "flush_traces", lambda: flushed.append(True))

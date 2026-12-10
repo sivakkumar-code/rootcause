@@ -25,10 +25,10 @@ the **postmortem**.
 ```mermaid
 flowchart TB
     A[🚨 Alert] --> IC[🧑‍✈️ Incident Commander<br/>supervisor]
-    IC -->|tool call| LA[🔎 Log Analyst]
-    IC -->|tool call| MA[📈 Metrics Analyst]
-    IC -->|tool call| DH[🚢 Deploy Historian]
-    IC -->|tool call| RE[📚 Runbook Expert]
+    IC -->|asks| LA[🔎 Log Analyst]
+    IC -->|asks| MA[📈 Metrics Analyst]
+    IC -->|asks| DH[🚢 Deploy Historian]
+    IC -->|asks| RE[📚 Runbook Expert]
     IC --> H{👤 Human approval}
     H -->|approve| ACT[⚙️ Remediation]
     IC --> PM[📝 Postmortem]
@@ -103,3 +103,4 @@ needs no API keys.
 | ✅ 08 | Error handling: retries with backoff for rate limits and other temporary failures, model-call timeouts, a failing specialist doesn't stop the investigation, partial results and exit codes (0 report, 1 no report, 2 failed) instead of tracebacks, tool bugs returned to the model, JSON logs (`--log-level`), failure tests with fake models |
 | ✅ 09 | LangSmith tracing (optional, off by default): one trace per investigation with each specialist nested under the call that asked it, investigation metadata on every run, the trace id shared with the logs, traces flushed before exit; trace-shape tests with a mock LangSmith client |
 | ✅ 10 | Runbook Expert (RAG): runbooks split into sections, embedded with Gemini (`gemini-embedding-2`) and searched by meaning (`search_runbooks`, `read_runbook`); answers cite `[runbook > section]`; the report lists the runbooks its next steps follow; runbook vectors cached on disk; embedding calls get timeouts and retries; 10 runbooks including near-misses |
+| ✅ 11 | Incident Commander rebuilt as an explicit LangGraph `StateGraph`: fixed stages (plan → 3 specialists in parallel → assess, with up to 2 rounds of follow-ups → Runbook Expert, always → report → code check); the check sends a report back once if its evidence cites a specialist that gave no answer or a runbook the Runbook Expert didn't cite; retries per stage; `--show-steps` prints each round |

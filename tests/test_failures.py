@@ -1,16 +1,31 @@
-"""Every failure from steps 03-07, simulated with fake models: no network, no key, no waiting.
+"""Every failure from steps 03-11, simulated with fake models: no network, no key, no waiting.
 
 Retries use FAST_RETRIES (2 retries, no delay), so a call that always fails is attempted 3 times.
 """
 
 import json
 import logging
+from collections import Counter
 
 import pytest
 from langchain_core.exceptions import ModelAuthenticationError, ModelConnectionError, ModelRateLimitError
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 
-from fakes import FAST_RETRIES, VALID_REPORT, ScriptedChatModel, WordEmbeddings, report_call, tool_call
+from fakes import (
+    FAST_RETRIES,
+    LOG_REPORT,
+    PLAN,
+    VALID_REPORT,
+    ScriptedChatModel,
+    TeamChatModel,
+    WordEmbeddings,
+    assess_call,
+    happy_team,
+    plan_call,
+    report_call,
+    tool_call,
+)
 from rootcause import cli
 from rootcause.agents import Investigation, analyze_logs, investigate_incident
 from rootcause.agents.resilience import describe_error, should_retry
@@ -22,23 +37,21 @@ from rootcause.llm import build_chat_model
 from rootcause.scenarios import load_scenario
 
 RATE_LIMIT = "429 RESOURCE_EXHAUSTED (fake)"
-LOG_REPORT = "Summary: v2.14.0 started at 14:55 with workers=32 and db_pool_size=20; the pool filled at 14:56."
 
 
 def rate_limited() -> ModelRateLimitError:
     return ModelRateLimitError(RATE_LIMIT)
 
 
-def investigate(commander: ScriptedChatModel, specialists: ScriptedChatModel) -> Investigation:
+def investigate(team: TeamChatModel) -> Investigation:
     scenario = load_scenario("checkout_db_pool")
     return investigate_incident(
-        commander,
+        team,
         scenario.alert,
         logs=scenario.logs,
         metrics=scenario.metrics,
         deploys=scenario.deploys,
         runbooks=EmbeddingRunbookSource(scenario.runbooks, WordEmbeddings()),
-        specialist_model=specialists,
         resilience=FAST_RETRIES,
     )
 
@@ -57,25 +70,31 @@ def test_retry_rule_follows_the_providers_classification() -> None:
     assert should_retry(RuntimeError("unknown failure"))
 
 
-def test_a_rate_limited_call_is_retried_and_the_investigation_succeeds(caplog: pytest.LogCaptureFixture) -> None:
+def test_a_rate_limited_commander_stage_is_retried_and_the_investigation_succeeds(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     caplog.set_level(logging.INFO, logger="rootcause")
-    commander = ScriptedChatModel([rate_limited(), report_call()])
+    team = happy_team(commander=[rate_limited(), plan_call(), assess_call(), report_call()])
 
-    result = investigate(commander, ScriptedChatModel([]))
+    result = investigate(team)
 
-    assert commander.calls == 2
+    assert len(team.received["commander"]) == 4  # the plan stage ran twice
     assert result.report == IncidentReport.model_validate(VALID_REPORT)
     failed = next(r for r in events(caplog) if r.getMessage() == "model.call_failed")
-    assert (failed.agent, failed.error, failed.will_retry) == ("incident_commander", "ModelRateLimitError", True)  # type: ignore[attr-defined]
+    assert (failed.agent, failed.error, failed.will_retry) == (  # type: ignore[attr-defined]
+        "incident_commander.plan",
+        "ModelRateLimitError",
+        True,
+    )
 
 
 def test_retries_give_up_and_the_investigation_fails_cleanly(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO, logger="rootcause")
-    commander = ScriptedChatModel([rate_limited(), rate_limited(), rate_limited()])
+    team = happy_team(commander=[rate_limited(), rate_limited(), rate_limited()])
 
-    result = investigate(commander, ScriptedChatModel([]))
+    result = investigate(team)
 
-    assert commander.calls == 3  # first attempt + 2 retries
+    assert len(team.received["commander"]) == 3  # first attempt + 2 retries
     assert result.report is None
     assert result.error == f"ModelRateLimitError: {RATE_LIMIT}"
     assert result.answer == f"Investigation failed: ModelRateLimitError: {RATE_LIMIT}"
@@ -85,33 +104,38 @@ def test_retries_give_up_and_the_investigation_fails_cleanly(caplog: pytest.LogC
 
 
 def test_errors_that_are_not_retryable_are_not_retried() -> None:
-    commander = ScriptedChatModel([ModelAuthenticationError("invalid API key"), report_call()])
+    team = happy_team(commander=[ModelAuthenticationError("invalid API key"), plan_call()])
 
-    result = investigate(commander, ScriptedChatModel([]))
+    result = investigate(team)
 
-    assert commander.calls == 1
+    assert len(team.received["commander"]) == 1
     assert result.error == "ModelAuthenticationError: invalid API key"
 
 
+def test_a_bug_in_our_own_code_is_not_retried() -> None:
+    """A graph retry re-runs the whole stage; a bug would only fail the same way again, after waiting."""
+    team = happy_team(commander=[RuntimeError("a bug"), plan_call()])
+
+    result = investigate(team)
+
+    assert len(team.received["commander"]) == 1
+    assert result.error == "RuntimeError: a bug"
+
+
+def test_a_failure_after_the_first_round_keeps_the_specialist_runs() -> None:
+    team = happy_team(commander=[plan_call(), ModelAuthenticationError("key revoked")])
+
+    result = investigate(team)
+
+    assert result.error == "ModelAuthenticationError: key revoked"
+    assert [r.specialist for r in result.specialist_runs] == [
+        "ask_log_analyst",
+        "ask_metrics_analyst",
+        "ask_deploy_historian",
+    ]
+
+
 # ---------- failures inside a specialist ----------
-
-
-def test_a_failing_specialist_is_reported_and_the_investigation_continues() -> None:
-    commander = ScriptedChatModel(
-        [tool_call("ask_metrics_analyst", "c1", question="When did the pool fill up?"), report_call()]
-    )
-    specialists = ScriptedChatModel([rate_limited(), rate_limited(), rate_limited()])
-
-    result = investigate(commander, specialists)
-
-    told = next(m.text for m in result.messages if isinstance(m, ToolMessage) and m.name == "ask_metrics_analyst")
-    assert told == (
-        f"The Metrics Analyst failed (ModelRateLimitError: {RATE_LIMIT}). "
-        "Rely on the other specialists, or ask again later."
-    )
-    assert result.specialist_runs[0].investigation is None
-    assert result.specialist_runs[0].error == f"ModelRateLimitError: {RATE_LIMIT}"
-    assert result.report is not None  # the commander still finished
 
 
 class BrokenLogSource:
@@ -148,7 +172,7 @@ def fast_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ROOTCAUSE_RETRY_MAX_DELAY_SECONDS", "0")
 
 
-def use_model(monkeypatch: pytest.MonkeyPatch, model: ScriptedChatModel) -> None:
+def use_model(monkeypatch: pytest.MonkeyPatch, model: BaseChatModel) -> None:
     monkeypatch.setattr(cli, "build_chat_model", lambda settings: model)
     monkeypatch.setattr(cli, "build_embeddings", lambda settings: WordEmbeddings())
 
@@ -157,26 +181,21 @@ def test_failed_investigation_shows_partial_results_and_exits_2(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     fast_settings(monkeypatch)
-    # one model for both roles, in call order: commander asks → Log Analyst answers → commander fails 3 times
-    script = [tool_call("ask_log_analyst", "c1", question="What happened before the errors?"), AIMessage(LOG_REPORT)]
-    use_model(monkeypatch, ScriptedChatModel([*script, rate_limited(), rate_limited(), rate_limited()]))
+    use_model(monkeypatch, happy_team(commander=[plan_call(), rate_limited(), rate_limited(), rate_limited()]))
 
     assert cli.main(["investigate"]) == cli.EXIT_FAILED
     out = capsys.readouterr().out
     assert f"Investigation failed: ModelRateLimitError: {RATE_LIMIT}" in out
     assert "Partial results (specialist reports received before it stopped):" in out
-    assert f"## Log Analyst (asked: What happened before the errors?)\n{LOG_REPORT}" in out
+    assert f"## Log Analyst (asked: {PLAN['logs']})\n{LOG_REPORT}" in out
 
 
 def test_a_failed_specialist_is_listed_in_the_partial_results(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     fast_settings(monkeypatch)
-    script: list[AIMessage | Exception] = [
-        tool_call("ask_log_analyst", "c1", question="What happened before the errors?"),
-        *[rate_limited()] * 6,
-    ]
-    use_model(monkeypatch, ScriptedChatModel(script))
+    team = happy_team(commander=[plan_call(), *[rate_limited()] * 3], logs=[rate_limited()] * 3)
+    use_model(monkeypatch, team)
 
     assert cli.main(["investigate"]) == cli.EXIT_FAILED
     assert f"## Log Analyst: no report (ModelRateLimitError: {RATE_LIMIT})" in capsys.readouterr().out
@@ -210,18 +229,20 @@ def test_unexpected_errors_become_one_line_not_a_traceback(
 def test_logs_are_json_lines_with_the_investigation_id_and_no_incident_data(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    script = [tool_call("ask_log_analyst", "c1", question="What happened before the errors?"), AIMessage(LOG_REPORT)]
-    use_model(monkeypatch, ScriptedChatModel([*script, report_call()]))
+    use_model(monkeypatch, happy_team())
 
     assert cli.main(["investigate", "--log-level", "INFO"]) == cli.EXIT_OK
     lines = capsys.readouterr().err.splitlines()
     logged = [json.loads(line) for line in lines]
-    assert [e["event"] for e in logged] == [
-        "investigation.started",
-        "specialist.started",
-        "specialist.finished",
-        "investigation.finished",
-    ]
+    names = [e["event"] for e in logged]
+    assert (names[0], names[-1]) == ("investigation.started", "investigation.finished")
+    assert Counter(names) == {  # the three evidence specialists run in parallel, so their order varies
+        "investigation.started": 1,
+        "specialist.started": 4,
+        "specialist.finished": 4,
+        "commander.assessed": 1,
+        "investigation.finished": 1,
+    }
     assert len({e["investigation_id"] for e in logged}) == 1  # one id ties the run together
     assert logged[-1]["outcome"] == "report"
     assert {"time", "level", "event"} <= set(logged[0])
@@ -270,20 +291,31 @@ def test_with_logs_on_the_traceback_goes_to_the_json_log_only(
 def test_the_report_is_followed_by_which_specialists_actually_answered(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A report can cite [metrics] evidence even if the Metrics Analyst failed; this line shows the facts."""
+    """Facts from the recorded runs, not the model's own claims about who it asked."""
     fast_settings(monkeypatch)
-    script: list[AIMessage | Exception] = [
-        tool_call("ask_metrics_analyst", "c1", question="When did the pool fill up?"),
-        rate_limited(),
-        rate_limited(),
-        rate_limited(),
-        tool_call("ask_log_analyst", "c2", question="What happened before the errors?"),
-        AIMessage(LOG_REPORT),
-        report_call(),
-    ]
-    use_model(monkeypatch, ScriptedChatModel(script))
+    report = IncidentReport.model_validate(VALID_REPORT)
+    without_metrics = [e.model_dump() for e in report.evidence if e.source != "metrics"]
+    team = happy_team(
+        commander=[plan_call(), assess_call(), report_call(evidence=without_metrics)],
+        metrics=[rate_limited()] * 3,
+    )
+    use_model(monkeypatch, team)
 
     assert cli.main(["investigate"]) == cli.EXIT_OK
     assert capsys.readouterr().out.splitlines()[-1] == (
-        f"Specialists asked: Metrics Analyst ✗ (ModelRateLimitError: {RATE_LIMIT}) · Log Analyst ✓"
+        f"Specialists asked: Log Analyst ✓ · Metrics Analyst ✗ (ModelRateLimitError: {RATE_LIMIT}) · "
+        "Deploy Historian ✓ · Runbook Expert ✓"
+    )
+
+
+def test_report_problems_left_after_the_last_attempt_are_printed_as_warnings(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bad = report_call(runbooks=["disk-full"])
+    use_model(monkeypatch, happy_team(commander=[plan_call(), assess_call(), bad, bad]))
+
+    assert cli.main(["investigate"]) == cli.EXIT_OK
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "Warning (the report still has this problem): "
+        "Runbook 'disk-full' was not cited by the Runbook Expert. List only runbooks it cited."
     )

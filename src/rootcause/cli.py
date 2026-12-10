@@ -11,7 +11,7 @@ from collections.abc import Sequence
 
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, ToolCall, ToolMessage
+from langchain_core.messages import AIMessage, ToolMessage
 
 from rootcause import __version__
 from rootcause.agents import (
@@ -22,6 +22,7 @@ from rootcause.agents import (
     investigate_incident,
     review_deploys,
 )
+from rootcause.agents.commander import TITLES, answered, report_seen_by_commander
 from rootcause.agents.resilience import DEFAULT_RESILIENCE, Resilience, describe_error
 from rootcause.config import MissingAPIKeyError, Settings
 from rootcause.connectors.runbooks import EmbeddingRunbookSource
@@ -32,7 +33,6 @@ from rootcause.tracing import configure_tracing, flush_traces
 
 DEFAULT_SCENARIO = "checkout_db_pool"
 AGENTS = ("commander", "logs", "metrics", "deploys", "runbooks")
-REPORT_TOOL = "IncidentReport"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -65,44 +65,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def print_steps(investigation: Investigation, indent: str = "") -> None:
-    """Print what the agent did: each tool call and its result.
-
-    For the Incident Commander, each specialist's own steps are printed (indented) under the call that ran it.
-    """
-    calls: dict[str | None, ToolCall] = {}
-    unused = list(investigation.specialist_runs)
+    """Print what a specialist did: each tool call and its result."""
     for message in investigation.messages:
         if isinstance(message, AIMessage):
             for call in message.tool_calls:
-                calls[call["id"]] = call
-                if call["name"] == REPORT_TOOL:  # the report itself is printed at the end
-                    print(f"{indent}→ submitted {REPORT_TOOL}")
-                else:
-                    print(f"{indent}→ tool call: {call['name']}({call['args']})")
+                print(f"{indent}→ tool call: {call['name']}({call['args']})")
         elif isinstance(message, ToolMessage):
-            if message.name == REPORT_TOOL:
-                if message.status == "error" or message.text.startswith("Error"):  # a rejected report: show why
-                    print(f"{indent}← {REPORT_TOOL} rejected:")
-                    for line in message.text.splitlines():
-                        print(f"{indent}    {line}")
-                continue
-            asked = calls.get(message.tool_call_id)
-            run = next(
-                (
-                    r
-                    for r in unused
-                    if asked is not None
-                    and r.specialist == asked["name"]
-                    and r.question == asked["args"].get("question")
-                ),
-                None,
-            )
-            if run is not None:
-                unused.remove(run)
-                finished = run.investigation is not None
-                print(f"{indent}    ┌ inside {run.specialist}:" + ("" if finished else " (did not finish)"))
-                if run.investigation is not None:
-                    print_steps(run.investigation, indent + "    │ ")
             print(f"{indent}← tool result:")
             for line in message.text.splitlines():
                 print(f"{indent}    {line}")
@@ -110,14 +78,35 @@ def print_steps(investigation: Investigation, indent: str = "") -> None:
         print()
 
 
-EXIT_OK, EXIT_NO_REPORT, EXIT_FAILED = 0, 1, 2
+def print_commander_steps(investigation: Investigation) -> None:
+    """Print the Incident Commander's investigation round by round: who it asked (with each specialist's own steps,
+    indented), what it concluded after each round, and the checks on its report."""
+    decisions = list(investigation.decisions)
+    for round_number in sorted({r.round for r in investigation.specialist_runs}):
+        runs = [r for r in investigation.specialist_runs if r.round == round_number]
+        only_runbooks = all(r.specialist == "ask_runbook_expert" for r in runs)
+        print("Runbooks:" if only_runbooks else f"Round {round_number}:")
+        for run in runs:
+            title = TITLES[run.specialist]
+            print(f"→ asked {title}: {run.question}")
+            print(f"    ┌ inside {title}:" + ("" if run.investigation else " (did not finish)"))
+            if run.investigation is not None:
+                print_steps(run.investigation, "    │ ")
+            print(f"← {title}:")
+            for line in report_seen_by_commander(run).splitlines():
+                print(f"    {line}")
+        prefix = f"Assessment after round {round_number}:"
+        for decision in [d for d in decisions if d.startswith(prefix)]:
+            print(f"◆ {decision}")
+            decisions.remove(decision)
+        print()
+    for decision in decisions:  # the report checks
+        print(f"◆ {decision}")
+    if decisions:
+        print()
 
-_TITLES = {
-    "ask_log_analyst": "Log Analyst",
-    "ask_metrics_analyst": "Metrics Analyst",
-    "ask_deploy_historian": "Deploy Historian",
-    "ask_runbook_expert": "Runbook Expert",
-}
+
+EXIT_OK, EXIT_NO_REPORT, EXIT_FAILED = 0, 1, 2
 
 
 def print_partial_results(investigation: Investigation) -> None:
@@ -126,7 +115,7 @@ def print_partial_results(investigation: Investigation) -> None:
         return
     print("\nPartial results (specialist reports received before it stopped):")
     for run in investigation.specialist_runs:
-        title = _TITLES.get(run.specialist, run.specialist)
+        title = TITLES[run.specialist]
         if run.investigation is None:
             print(f"\n## {title}: no report ({run.error})")
         else:
@@ -179,7 +168,10 @@ def run_investigation(
             print(f"Investigation failed: {describe_error(error)}")
             return EXIT_FAILED
     if show_steps:
-        print_steps(result)
+        if agent == "commander":
+            print_commander_steps(result)
+        else:
+            print_steps(result)
     if agent == "commander" and result.report is None:
         print(result.answer)
         print_partial_results(result)
@@ -190,20 +182,15 @@ def run_investigation(
         print(result.answer)
         if agent == "commander":
             print(specialist_summary(result))
+            for warning in result.warnings:
+                print(f"Warning (the report still has this problem): {warning}")
     return EXIT_OK
 
 
 def specialist_summary(investigation: Investigation) -> str:
-    """Which specialists actually answered, from the recorded runs (code facts, not the model's own claims).
-
-    A report can cite "[metrics]" evidence even when the Metrics Analyst failed; this line lets a reader check.
-    """
-    if not investigation.specialist_runs:
-        return "\nSpecialists asked: none"
+    """Which specialists actually answered, from the recorded runs (code facts, not the model's own claims)."""
     parts = [
-        f"{_TITLES.get(r.specialist, r.specialist)} ✓"
-        if r.investigation is not None
-        else f"{_TITLES.get(r.specialist, r.specialist)} ✗ ({r.error})"
+        f"{TITLES[r.specialist]} ✓" if answered(r) else f"{TITLES[r.specialist]} ✗ ({r.error or 'no usable answer'})"
         for r in investigation.specialist_runs
     ]
     return "\nSpecialists asked: " + " · ".join(parts)
