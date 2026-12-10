@@ -33,6 +33,13 @@ class Settings(BaseSettings):
     )
     retry_max_delay_seconds: float = Field(default=30, ge=0, validation_alias="ROOTCAUSE_RETRY_MAX_DELAY_SECONDS")
 
+    # LangSmith tracing (off by default). These names are LangSmith's own; rootcause.tracing switches tracing on
+    # (LangChain only looks at environment variables, and values in .env are not exported to the environment).
+    langsmith_tracing: bool = Field(default=False, validation_alias="LANGSMITH_TRACING")
+    langsmith_api_key: SecretStr | None = Field(default=None, validation_alias="LANGSMITH_API_KEY")
+    langsmith_project: str = Field(default="rootcause", min_length=1, validation_alias="LANGSMITH_PROJECT")
+    langsmith_endpoint: str | None = Field(default=None, validation_alias="LANGSMITH_ENDPOINT")
+
     # OFF by default in the terminal: people see the report or a one-line error, never log lines or tracebacks
     log_level: Literal["OFF", "DEBUG", "INFO", "WARNING", "ERROR"] = Field(
         default="OFF", validation_alias="ROOTCAUSE_LOG_LEVEL"
@@ -46,3 +53,12 @@ class Settings(BaseSettings):
                 "from https://aistudio.google.com/apikey"
             )
         return self.google_api_key
+
+    def require_langsmith_api_key(self) -> SecretStr:
+        """Return the LangSmith key, or fail with a message that says how to fix it (never shows the value)."""
+        if self.langsmith_api_key is None or not self.langsmith_api_key.get_secret_value().strip():
+            raise MissingAPIKeyError(
+                "LANGSMITH_TRACING is true but LANGSMITH_API_KEY is not set. Add your key from "
+                "https://smith.langchain.com (Settings → API Keys), or set LANGSMITH_TRACING=false"
+            )
+        return self.langsmith_api_key

@@ -66,6 +66,14 @@ cp .env.example .env            # add your Gemini key from https://aistudio.goog
 .venv/bin/rootcause investigate --json                      # the report as JSON
 ```
 
+### Tracing (optional)
+
+Set `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` (see `.env.example`) to send each investigation to
+[LangSmith](https://smith.langchain.com) as one trace: the Incident Commander's run, and inside it every specialist
+it asked, with each model call and tool call. The trace id is printed on stderr and is the `investigation_id` in the
+logs. A trace contains the prompts, the alert and the tool results, so keep tracing off for data that must not
+leave your machine.
+
 ## Development
 
 ```bash
@@ -93,3 +101,4 @@ needs no API keys.
 | ✅ 06 | Incident Commander (supervisor) with the three specialists as its tools; each tool returns only the specialist's report; unusable or unfinished specialist answers are reported, not passed on |
 | ✅ 07 | Structured `IncidentReport` (validated fields: root cause, evidence by source and time, timeline, ruled out, confidence, next steps); invalid reports go back to the model to fix; `--json` output; exit code 1 when no report |
 | ✅ 08 | Error handling: retries with backoff for rate limits and other temporary failures, model-call timeouts, a failing specialist doesn't stop the investigation, partial results and exit codes (0 report, 1 no report, 2 failed) instead of tracebacks, tool bugs returned to the model, JSON logs (`--log-level`), failure tests with fake models |
+| ✅ 09 | LangSmith tracing (optional, off by default): one trace per investigation with each specialist nested under the call that asked it, investigation metadata on every run, the trace id shared with the logs, traces flushed before exit; trace-shape tests with a mock LangSmith client |

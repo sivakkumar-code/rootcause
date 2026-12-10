@@ -19,6 +19,7 @@ from rootcause.config import MissingAPIKeyError, Settings
 from rootcause.llm import build_chat_model
 from rootcause.logs import configure_logging, get_logger
 from rootcause.scenarios import available_scenarios, load_scenario
+from rootcause.tracing import configure_tracing, flush_traces
 
 DEFAULT_SCENARIO = "checkout_db_pool"
 AGENTS = ("commander", "logs", "metrics", "deploys")
@@ -131,8 +132,12 @@ def run_investigation(
     show_steps: bool,
     as_json: bool = False,
     resilience: Resilience = DEFAULT_RESILIENCE,
+    trace_project: str | None = None,
 ) -> int:
-    """Run one investigation and print it. Returns the exit code: 0 report, 1 no report, 2 failed."""
+    """Run one investigation and print it. Returns the exit code: 0 report, 1 no report, 2 failed.
+
+    With `trace_project` (tracing on), the Incident Commander's trace id is printed on stderr.
+    """
     scenario = load_scenario(scenario_name)
     print(f"Investigating: {scenario.alert.title}  (agent: {agent})\n")
     if agent == "commander":
@@ -144,6 +149,8 @@ def run_investigation(
             deploys=scenario.deploys,
             resilience=resilience,
         )
+        if trace_project:  # stderr, so --json output stays pure JSON
+            print(f"LangSmith trace: {result.investigation_id} (project '{trace_project}')", file=sys.stderr)
     else:
         try:
             if agent == "metrics":
@@ -193,6 +200,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_logging(args.log_level or settings.log_level)
 
     try:
+        tracing = configure_tracing(settings)
         model = build_chat_model(settings)
     except MissingAPIKeyError as error:
         print(f"error: {error}", file=sys.stderr)
@@ -212,6 +220,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 show_steps=args.show_steps,
                 as_json=args.json,
                 resilience=resilience,
+                trace_project=settings.langsmith_project if tracing else None,
             )
         reply = model.invoke(args.question)
         print(reply.text)
@@ -220,6 +229,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         get_logger().error("cli.unexpected_error", exc_info=True)
         print(f"error: {describe_error(error)}  (run with --log-level ERROR to see details)", file=sys.stderr)
         return EXIT_FAILED
+    finally:
+        if tracing:
+            flush_traces()  # traces upload in the background; without this the last ones can be lost
 
 
 if __name__ == "__main__":

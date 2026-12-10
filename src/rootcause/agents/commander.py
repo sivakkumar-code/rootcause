@@ -14,7 +14,6 @@ submits one is stopped by its step limit and returns "no report" instead of cras
 
 import logging
 import time
-import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -22,6 +21,7 @@ from langchain.agents import create_agent
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import BaseTool, tool
+from langchain_core.utils.uuid import uuid7
 from langgraph.errors import GraphRecursionError
 from pydantic import BaseModel, Field
 
@@ -138,7 +138,8 @@ def investigate_incident(
     Never raises for model or tool failures: the result says what went wrong (`error`) and keeps whatever the
     specialists finished (`specialist_runs`). `specialist_model` lets the specialists use a different model.
     """
-    investigation_id = uuid.uuid4().hex[:12]
+    run_id = uuid7()  # the commander's run is the root of the trace, so this is also the LangSmith trace id
+    investigation_id = str(run_id)
     log = get_logger()
     log.info("investigation.started", extra={"investigation_id": investigation_id, "alert_id": alert.id})
     started = time.perf_counter()
@@ -194,7 +195,14 @@ def investigate_incident(
         return investigation
 
     try:
-        result = run_agent(commander, alert, max_steps=max_steps)
+        result = run_agent(
+            commander,
+            alert,
+            max_steps=max_steps,
+            run_id=run_id,
+            # inherited by every run inside the trace, so the specialists carry it too
+            metadata={"investigation_id": investigation_id, "alert_id": alert.id, "service": alert.service},
+        )
     except GraphRecursionError:
         # LangGraph raises without returning the conversation, so only the specialist runs are kept
         return finish(

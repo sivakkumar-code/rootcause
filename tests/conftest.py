@@ -14,7 +14,8 @@ def isolated_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.chdir(tmp_path)  # Settings reads ".env" from the current folder: an empty temp folder here
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     for name in list(os.environ):
-        if name.startswith("ROOTCAUSE_"):
+        # LANGSMITH_* / LANGCHAIN_*: a developer's own tracing settings must never send test runs to LangSmith
+        if name.startswith(("ROOTCAUSE_", "LANGSMITH_", "LANGCHAIN_")):
             monkeypatch.delenv(name)
 
 
