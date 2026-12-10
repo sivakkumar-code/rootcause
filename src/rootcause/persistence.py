@@ -34,6 +34,9 @@ ALLOWED_TYPES: frozenset[tuple[str, str]] = frozenset(
         ("rootcause.domain.report", "Evidence"),
         ("rootcause.domain.report", "TimelineEvent"),
         ("rootcause.domain.report", "RuledOut"),
+        ("rootcause.domain.remediation", "RemediationAction"),
+        ("rootcause.domain.remediation", "Decision"),
+        ("rootcause.domain.remediation", "ActionResult"),
     }
 )
 

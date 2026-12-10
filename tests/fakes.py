@@ -218,10 +218,26 @@ def assess_call(call_id: str = "a1", follow_ups: Sequence[tuple[str, str]] = (),
     )
 
 
+ROLLBACK: dict[str, object] = {
+    "kind": "rollback",
+    "service": "checkout-api",
+    "to_version": "v2.13.2",
+    "reason": "d-1042 raised workers above the pool size; v2.13.2 ran without errors.",
+    "runbook": "rollback-a-deploy",
+}
+
+
+def actions_call(*actions: dict[str, object], call_id: str = "x1") -> AIMessage:
+    """The commander's proposed remediation actions, e.g. actions_call(ROLLBACK). No arguments: none proposed."""
+    return tool_call("ActionPlan", call_id, actions=list(actions))
+
+
 def happy_team(**scripts: Sequence[AIMessage | Exception]) -> TeamChatModel:
-    """A team whose investigation goes well: plan → 3 reports → assessment → runbooks → report. Override any role."""
+    """A team whose investigation goes well: plan → 3 reports → assessment → runbooks → report → no actions
+    proposed. Override any role."""
     defaults: dict[str, Sequence[AIMessage | Exception]] = {
-        "commander": [plan_call(), assess_call(), report_call()],
+        # the (empty) proposal is used only with a remediation target (the CLI); other runs end with the report
+        "commander": [plan_call(), assess_call(), report_call(), actions_call()],
         "logs": [AIMessage(LOG_REPORT)],
         "metrics": [AIMessage(METRICS_REPORT)],
         "deploys": [AIMessage(DEPLOY_REPORT)],

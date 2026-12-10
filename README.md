@@ -66,6 +66,7 @@ cp .env.example .env            # add your Gemini key from https://aistudio.goog
 .venv/bin/rootcause investigate --json                      # the report as JSON
 .venv/bin/rootcause followup "Why was the payments deploy ruled out?"   # ask about a finished investigation
 .venv/bin/rootcause investigate --fresh                     # investigations are saved; --fresh starts over
+.venv/bin/rootcause approve 1 --reject 2 --reason "…"     # decide on proposed actions (simulated, never real)
 ```
 
 ### Tracing (optional)
@@ -107,3 +108,4 @@ needs no API keys.
 | ✅ 10 | Runbook Expert (RAG): runbooks split into sections, embedded with Gemini (`gemini-embedding-2`) and searched by meaning (`search_runbooks`, `read_runbook`); answers cite `[runbook > section]`; the report lists the runbooks its next steps follow; runbook vectors cached on disk; embedding calls get timeouts and retries; 10 runbooks including near-misses |
 | ✅ 11 | Incident Commander rebuilt as an explicit LangGraph `StateGraph`: fixed stages (plan → 3 specialists in parallel → assess, with up to 2 rounds of follow-ups → Runbook Expert, always → report → code check); the check sends a report back once if its evidence cites a specialist that gave no answer or a runbook the Runbook Expert didn't cite; retries per stage; `--show-steps` prints each round |
 | ✅ 12 | Saved investigations: a LangGraph SQLite checkpointer, one thread per incident; an unfinished investigation resumes without re-running finished steps, a finished one is shown from storage (no model calls, `--fresh` starts over); `rootcause followup` answers questions from the saved record and keeps them; only listed types can be loaded back |
+| ✅ 13 | Human approval: after the report the commander proposes up to 3 actions (rollback, scale, restart); code checks each (known service, a rollback only to an earlier version from the deploy history) and sends problems back once; the investigation pauses (`interrupt()`, exit code 3) until `rootcause approve` approves, edits or rejects every action; only approved actions run, on a simulated target, with who and when recorded |

@@ -7,6 +7,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from langgraph.graph.state import CompiledStateGraph
 
 from rootcause.domain.models import Alert
+from rootcause.domain.remediation import ActionResult, RemediationAction
 from rootcause.domain.report import IncidentReport
 
 
@@ -54,6 +55,10 @@ class Investigation:
     # loaded from the checkpoint store without calling the model
     origin: Literal["new", "resumed", "stored"] = "new"
     follow_ups: list[QuestionAnswer] = field(default_factory=list)  # questions asked after it finished
+    proposed_actions: list[RemediationAction] = field(default_factory=list)  # passed the checks; for a person
+    awaiting_approval: bool = False  # paused until a person decides on the proposed actions
+    dropped_actions: list[str] = field(default_factory=list)  # proposals that failed the checks: never offered
+    action_results: list[ActionResult] = field(default_factory=list)  # what happened after the decisions
 
     @property
     def tool_calls(self) -> list[dict[str, object]]:

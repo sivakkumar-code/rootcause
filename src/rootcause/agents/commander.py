@@ -20,6 +20,18 @@ in the prompt. Here code fixes the stages, and the model fills them in:
 - **check_report**: code checks facts the schema can't: evidence only from specialists that answered, runbooks
   only ones the Runbook Expert cited. Problems go back to write_report once; any left over are kept as warnings.
 
+With a remediation target (step 13), a report is followed by:
+
+    propose_actions ──▶ approve (pauses: interrupt) ··· a person decides ··· ──▶ execute ──▶ END
+
+- **propose_actions**: the model proposes at most 3 actions (rollback, scale, restart). Code checks each against
+  facts (known service; a rollback only to an earlier version from the deploy history); problems go back once, and
+  actions still invalid are dropped, never offered.
+- **approve**: the investigation pauses (saved) until `decide_on_actions` resumes it with a decision per action.
+- **execute**: only approved (or edited and re-checked) actions run, in order; every result is recorded.
+
+Separately, a follow-up question (`ask_about_incident`) goes straight from START to **answer_question**.
+
 The model never reads logs, metrics, deploys or runbooks itself: it sees only the specialists' final reports.
 Every stage that calls the model is retried on rate limits and other temporary provider errors.
 """
@@ -40,17 +52,26 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
-from langgraph.types import Send
-from pydantic import BaseModel, Field
+from langgraph.types import Command, Send, interrupt
+from pydantic import BaseModel, Field, TypeAdapter
 
 from rootcause.agents.common import Investigation, QuestionAnswer, SpecialistRun, alert_to_message
 from rootcause.agents.deploy_historian import review_deploys
 from rootcause.agents.log_analyst import analyze_logs
 from rootcause.agents.metrics_analyst import analyze_metrics
+from rootcause.agents.remediation import PROPOSE_TASK, check_action, check_decisions, run_actions
 from rootcause.agents.resilience import DEFAULT_RESILIENCE, Resilience, describe_error
 from rootcause.agents.runbook_expert import consult_runbooks
-from rootcause.connectors.base import DeploySource, LogSource, MetricSource, RunbookSource, UnknownRunbookError
+from rootcause.connectors.base import (
+    DeploySource,
+    LogSource,
+    MetricSource,
+    RemediationTarget,
+    RunbookSource,
+    UnknownRunbookError,
+)
 from rootcause.domain.models import Alert
+from rootcause.domain.remediation import ActionPlan, ActionResult, Decision, RemediationAction
 from rootcause.domain.report import IncidentReport, render_report
 from rootcause.errors import RootCauseError
 from rootcause.logs import get_logger
@@ -60,6 +81,7 @@ MIN_REPORT_CHARS = 20  # shorter specialist answers are treated as "no usable an
 MAX_FOLLOW_UP_ROUNDS = 2
 MAX_FOLLOW_UPS_PER_ROUND = 3
 MAX_REPORT_ATTEMPTS = 2
+_DECISIONS = TypeAdapter(list[Decision])
 STRUCTURED_ATTEMPTS = 2  # a stage whose answer doesn't fit its schema is told why and asked once more
 
 COMMANDER_PROMPT = """You are the Incident Commander. You lead the investigation of one alert. You don't read logs, \
@@ -161,6 +183,10 @@ class CommanderState(TypedDict, total=False):
     done: bool  # the investigation finished (with or without a report): follow-up questions may be asked
     question: str | None  # a follow-up question waiting for its answer
     follow_ups: Annotated[list[QuestionAnswer], operator.add]
+    proposed: list[RemediationAction]  # actions that passed the checks, waiting for a person's decision
+    proposal_problems: list[str]  # proposals dropped because they failed the checks twice
+    approvals: list[Decision]  # the person's decisions, one per proposed action
+    action_results: list[ActionResult]
 
 
 class _Question(TypedDict):
@@ -266,8 +292,20 @@ def check_report(report: IncidentReport, runs: Sequence[SpecialistRun], runbooks
 # ---------- the graph ----------
 
 
-class NoInvestigationError(RootCauseError):
+class NotReadyError(RootCauseError):
+    """The incident's saved investigation isn't in the state the request needs."""
+
+
+class NoInvestigationError(NotReadyError):
     """A follow-up question about an incident that has no finished investigation."""
+
+
+class AwaitingApprovalError(NotReadyError):
+    """A follow-up question while proposed actions wait for a decision (a new question would discard them)."""
+
+
+class NothingToApproveError(NotReadyError):
+    """Decisions for an incident that has no actions waiting for approval."""
 
 
 @dataclass
@@ -334,6 +372,7 @@ def _build_commander(
     resilience: Resilience,
     checkpointer: BaseCheckpointSaver[str] | None,
     run: _Run,
+    remediation: RemediationTarget | None = None,
 ) -> CompiledStateGraph:  # type: ignore[type-arg]
     """The commander's graph. Investigating and answering follow-ups use the same graph, so a saved thread is always
     read and written with the same shape. (Answering needs no specialists or runbooks: those nodes don't run.)"""
@@ -468,7 +507,53 @@ def _build_commander(
         return "consult_runbooks"
 
     def after_check(state: CommanderState) -> str:
-        return END if state.get("done") else "write_report"
+        if not state.get("done"):
+            return "write_report"
+        return "propose_actions" if remediation is not None and state.get("report") is not None else END
+
+    def propose_actions(state: CommanderState) -> CommanderState:
+        assert remediation is not None  # noqa: S101 - after_check only routes here when there is a target
+        plan = _structured(model, ActionPlan, _proposal_messages(alert, state, []))
+        problems = [
+            f"Action {n} ({a.describe()}): {' '.join(p)}"
+            for n, a in enumerate(plan.actions, start=1)
+            if (p := check_action(a, remediation))
+        ]
+        if problems:  # tell the model what's wrong (e.g. the real earlier versions) and ask once more
+            log.warning(  # the count only: the problems name services and versions, which logs never contain
+                "commander.proposal_problems",
+                extra={"investigation_id": run.investigation_id, "problems": len(problems)},
+            )
+            plan = _structured(model, ActionPlan, _proposal_messages(alert, state, problems))
+        valid, dropped = [], []
+        for action in plan.actions:
+            action_problems = check_action(action, remediation)
+            if action_problems:
+                dropped.append(f"Proposed action '{action.describe()}' was dropped: {' '.join(action_problems)}")
+            else:
+                valid.append(action)
+        log.info(
+            "commander.proposed",
+            extra={"investigation_id": run.investigation_id, "actions": len(valid), "dropped": len(dropped)},
+        )
+        return {"proposed": valid, "proposal_problems": dropped}
+
+    def approve(state: CommanderState) -> CommanderState:
+        proposed = state.get("proposed", [])
+        if not proposed:
+            return {}
+        # Measured: when the run resumes, LangGraph runs this node again from its start. So nothing before
+        # interrupt() may change anything; the actions run in the next node, after the decisions.
+        decided = interrupt({"actions": [a.model_dump(mode="json") for a in proposed]})
+        return {"approvals": _DECISIONS.validate_python(decided)}
+
+    def execute(state: CommanderState) -> CommanderState:
+        proposed = state.get("proposed", [])
+        if not proposed:
+            return {}
+        assert remediation is not None  # noqa: S101 - only reached after propose_actions
+        results = run_actions(proposed, state["approvals"], remediation, investigation_id=run.investigation_id)
+        return {"action_results": results}
 
     graph = StateGraph(CommanderState)
     graph.add_node("plan", plan, retry_policy=resilience.retry_policy("incident_commander.plan"))
@@ -487,7 +572,15 @@ def _build_commander(
     graph.add_conditional_edges("assess", after_assessment, ["ask_specialist", "consult_runbooks"])
     graph.add_edge("consult_runbooks", "write_report")
     graph.add_edge("write_report", "check_report")
-    graph.add_conditional_edges("check_report", after_check, ["write_report", END])
+    graph.add_node(
+        "propose_actions", propose_actions, retry_policy=resilience.retry_policy("incident_commander.propose")
+    )
+    graph.add_node("approve", approve)
+    graph.add_node("execute", execute)
+    graph.add_conditional_edges("check_report", after_check, ["write_report", "propose_actions", END])
+    graph.add_edge("propose_actions", "approve")
+    graph.add_edge("approve", "execute")
+    graph.add_edge("execute", END)
     graph.add_edge("answer_question", END)
     return graph.compile(name="incident_commander", checkpointer=checkpointer)
 
@@ -519,8 +612,13 @@ def investigate_incident(
     resilience: Resilience = DEFAULT_RESILIENCE,
     checkpointer: BaseCheckpointSaver[str] | None = None,
     fresh: bool = False,
+    remediation: RemediationTarget | None = None,
 ) -> Investigation:
     """Run the Incident Commander on one alert.
+
+    With a `remediation` target (and a checkpointer), a report is followed by proposed actions, and the
+    investigation pauses until a person decides on them (`decide_on_actions`); `awaiting_approval` is then True.
+    Without one, it ends with the report.
 
     With a `checkpointer`, the investigation is saved after every step, in one thread per incident (the alert id):
     an unfinished one is resumed where it stopped, a finished one is returned as stored (no model calls), and
@@ -529,6 +627,8 @@ def investigate_incident(
     Never raises for model or tool failures: the result says what went wrong (`error`) and keeps whatever the
     specialists finished (`specialist_runs`). `specialist_model` lets the specialists use a different model.
     """
+    if remediation is not None and checkpointer is None:
+        raise ValueError("remediation needs a checkpointer: the investigation pauses until a person decides")
     run_id = uuid7()
     run = _Run(investigation_id=str(run_id), incident_id=alert.id)
     log = get_logger()
@@ -550,15 +650,17 @@ def investigate_incident(
         resilience=resilience,
         checkpointer=checkpointer,
         run=run,
+        remediation=remediation,
     )
     origin: Literal["new", "resumed", "stored"] = "new"
     if checkpointer is not None:
         if fresh:
             checkpointer.delete_thread(alert.id)
-        saved = commander.get_state(_thread(alert)).values
+        snapshot = commander.get_state(_thread(alert))
+        saved = snapshot.values
         if saved.get("done"):
             log.info("investigation.stored", extra={"incident_id": alert.id})
-            return _result(saved, run, origin="stored")
+            return _result(saved, run, origin="stored", awaiting=bool(snapshot.interrupts))
         if saved:
             origin = "resumed"
     log.info(
@@ -601,12 +703,14 @@ def investigate_incident(
                 origin=origin,
             ),
         )
-    result = _result(state, run, origin=origin)
+    result = _result(state, run, origin=origin, awaiting="__interrupt__" in state)
     return finish("report" if result.report else "no_report", result)
 
 
-def _result(state: dict[str, Any], run: _Run, *, origin: Literal["new", "resumed", "stored"]) -> Investigation:
-    """The Investigation for a finished graph state (a report, or no report)."""
+def _result(
+    state: dict[str, Any], run: _Run, *, origin: Literal["new", "resumed", "stored"], awaiting: bool
+) -> Investigation:
+    """The Investigation for a finished graph state (a report, or no report), or one paused for approval."""
     report = state.get("report")
     answer = (
         render_report(report)
@@ -621,8 +725,12 @@ def _result(state: dict[str, Any], run: _Run, *, origin: Literal["new", "resumed
         investigation_id=run.investigation_id,
         decisions=list(state.get("decisions", [])),
         warnings=list(state.get("problems", [])) if report is not None else [],
+        dropped_actions=list(state.get("proposal_problems", [])),
         origin=origin,
         follow_ups=list(state.get("follow_ups", [])),
+        proposed_actions=list(state.get("proposed", [])),
+        awaiting_approval=awaiting,
+        action_results=list(state.get("action_results", [])),
     )
 
 
@@ -662,7 +770,12 @@ def ask_about_incident(
     commander = _build_commander(
         model, alert, specialists={}, runbooks=None, resilience=resilience, checkpointer=checkpointer, run=run
     )
-    saved = commander.get_state(_thread(alert)).values
+    snapshot = commander.get_state(_thread(alert))
+    saved = snapshot.values
+    if snapshot.interrupts:  # measured: new input on a paused thread silently discards the pending approval
+        raise AwaitingApprovalError(
+            f"incident {alert.id} has actions waiting for approval. Decide on them first with `rootcause approve`."
+        )
     if not saved.get("done"):
         state = "is unfinished" if saved else "has not been investigated"
         raise NoInvestigationError(
@@ -671,6 +784,58 @@ def ask_about_incident(
     final = commander.invoke({"question": question}, _run_config(alert, run, run_id))
     answered_question: QuestionAnswer = final["follow_ups"][-1]
     return answered_question
+
+
+def _proposal_messages(alert: Alert, state: CommanderState, problems: Sequence[str]) -> list[BaseMessage]:
+    report = state["report"]
+    task = PROPOSE_TASK
+    if problems:
+        task += "\n\nYour previous proposal had these problems. Fix them, or leave those actions out:\n" + "\n".join(
+            f"- {p}" for p in problems
+        )
+    return [
+        SystemMessage(COMMANDER_PROMPT),
+        HumanMessage(
+            f"{alert_to_message(alert)}\n\n# Specialist reports\n\n{_reports_text(state.get('runs', []))}\n\n"
+            f"# The report\n\n{render_report(report) if report else 'No report.'}\n\n# Your task\n{task}"
+        ),
+    ]
+
+
+def decide_on_actions(
+    model: BaseChatModel,
+    alert: Alert,
+    decisions: Sequence[Decision],
+    *,
+    checkpointer: BaseCheckpointSaver[str],
+    remediation: RemediationTarget,
+    resilience: Resilience = DEFAULT_RESILIENCE,
+) -> Investigation:
+    """Resume a paused investigation with a person's decisions: approved (or edited) actions run, in order.
+
+    Raises NothingToApproveError when no actions are waiting, and InvalidDecisionError when the decisions don't fit
+    them (each action decided exactly once; edits must pass the same checks). Nothing runs in either case.
+    """
+    run_id = uuid7()
+    run = _Run(investigation_id=str(run_id), incident_id=alert.id)
+    commander = _build_commander(
+        model,
+        alert,
+        specialists={},
+        runbooks=None,
+        resilience=resilience,
+        checkpointer=checkpointer,
+        run=run,
+        remediation=remediation,
+    )
+    snapshot = commander.get_state(_thread(alert))
+    if not snapshot.interrupts:
+        raise NothingToApproveError(f"incident {alert.id} has no actions waiting for approval.")
+    check_decisions(snapshot.values.get("proposed", []), decisions, remediation)
+    final = commander.invoke(
+        Command(resume=[d.model_dump(mode="json") for d in decisions]), _run_config(alert, run, run_id)
+    )
+    return _result(final, run, origin="resumed", awaiting=False)
 
 
 def _since(started: float) -> float:

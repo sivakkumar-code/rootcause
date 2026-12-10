@@ -45,6 +45,7 @@ def test_investigate_prints_the_alert_and_the_answer(
         "Investigating: checkout-api 5xx error rate 11.8% (threshold 5% for 3m)  (agent: commander)\n\n"
         + render_report(IncidentReport.model_validate(VALID_REPORT))
         + "\n\nSpecialists asked: Log Analyst ✓ · Metrics Analyst ✓ · Deploy Historian ✓ · Runbook Expert ✓\n"
+        + "\nNo remediation actions were proposed.\n"
     )
 
 
@@ -113,7 +114,11 @@ def test_commander_show_steps_prints_each_round_with_the_specialists_inside(
     assert lines[assessment].startswith("◆ Assessment after round 1: Logs, metrics and deploys agree")
     assert lines[lines.index("Runbooks:") + 1] == f"→ asked Runbook Expert: {RUNBOOK_QUESTION}"
     assert "◆ Report check (attempt 1): no problems." in lines
-    assert lines[-1] == "Specialists asked: Log Analyst ✓ · Metrics Analyst ✓ · Deploy Historian ✓ · Runbook Expert ✓"
+    assert lines[-3:] == [
+        "Specialists asked: Log Analyst ✓ · Metrics Analyst ✓ · Deploy Historian ✓ · Runbook Expert ✓",
+        "",
+        "No remediation actions were proposed.",
+    ]
 
 
 def test_commander_steps_mark_a_specialist_that_did_not_finish(capsys: pytest.CaptureFixture[str]) -> None:

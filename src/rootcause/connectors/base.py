@@ -106,3 +106,28 @@ class RunbookSource(Protocol):
     def get(self, runbook_id: str) -> Runbook:
         """One runbook by id. Raises UnknownRunbookError."""
         ...
+
+
+class RemediationTarget(Protocol):
+    """Where approved remediation actions run. Every method that changes something returns what it did, as text.
+
+    RootCause only calls the changing methods for actions a person approved.
+    """
+
+    def services(self) -> list[str]:
+        """The services actions can target."""
+        ...
+
+    def current_version(self, service: str) -> str:
+        """The version running now. Raises UnknownServiceError."""
+        ...
+
+    def earlier_versions(self, service: str) -> list[str]:
+        """Versions that ran before the current one, newest first (what a rollback can go to)."""
+        ...
+
+    def rollback(self, service: str, to_version: str) -> str: ...
+
+    def scale(self, service: str, replicas: int) -> str: ...
+
+    def restart(self, service: str) -> str: ...

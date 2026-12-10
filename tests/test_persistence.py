@@ -13,6 +13,7 @@ from fakes import (
     VALID_REPORT,
     TeamChatModel,
     WordEmbeddings,
+    actions_call,
     assess_call,
     happy_team,
     plan_call,
@@ -250,7 +251,8 @@ def test_cli_resumes_an_unfinished_investigation_and_fresh_starts_over(
         monkeypatch.setenv(name, value)
     use_team(monkeypatch, happy_team(commander=[plan_call(), RATE_LIMIT]))
     assert cli.main(["investigate"]) == cli.EXIT_FAILED
-    use_team(monkeypatch, happy_team(commander=[assess_call(), report_call()], logs=[], metrics=[], deploys=[]))
+    resumed = happy_team(commander=[assess_call(), report_call(), actions_call()], logs=[], metrics=[], deploys=[])
+    use_team(monkeypatch, resumed)
     capsys.readouterr()
 
     assert cli.main(["investigate"]) == cli.EXIT_OK

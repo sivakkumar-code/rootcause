@@ -20,6 +20,7 @@ from fakes import (
     ScriptedChatModel,
     TeamChatModel,
     WordEmbeddings,
+    actions_call,
     assess_call,
     happy_team,
     plan_call,
@@ -241,6 +242,7 @@ def test_logs_are_json_lines_with_the_investigation_id_and_no_incident_data(
         "specialist.started": 4,
         "specialist.finished": 4,
         "commander.assessed": 1,
+        "commander.proposed": 1,
         "investigation.finished": 1,
     }
     assert len({e["investigation_id"] for e in logged}) == 1  # one id ties the run together
@@ -296,13 +298,13 @@ def test_the_report_is_followed_by_which_specialists_actually_answered(
     report = IncidentReport.model_validate(VALID_REPORT)
     without_metrics = [e.model_dump() for e in report.evidence if e.source != "metrics"]
     team = happy_team(
-        commander=[plan_call(), assess_call(), report_call(evidence=without_metrics)],
+        commander=[plan_call(), assess_call(), report_call(evidence=without_metrics), actions_call()],
         metrics=[rate_limited()] * 3,
     )
     use_model(monkeypatch, team)
 
     assert cli.main(["investigate"]) == cli.EXIT_OK
-    assert capsys.readouterr().out.splitlines()[-1] == (
+    assert capsys.readouterr().out.splitlines()[-3] == (
         f"Specialists asked: Log Analyst ✓ · Metrics Analyst ✗ (ModelRateLimitError: {RATE_LIMIT}) · "
         "Deploy Historian ✓ · Runbook Expert ✓"
     )
@@ -312,10 +314,10 @@ def test_report_problems_left_after_the_last_attempt_are_printed_as_warnings(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     bad = report_call(runbooks=["disk-full"])
-    use_model(monkeypatch, happy_team(commander=[plan_call(), assess_call(), bad, bad]))
+    use_model(monkeypatch, happy_team(commander=[plan_call(), assess_call(), bad, bad, actions_call()]))
 
     assert cli.main(["investigate"]) == cli.EXIT_OK
-    assert capsys.readouterr().out.splitlines()[-1] == (
+    assert capsys.readouterr().out.splitlines()[-3] == (
         "Warning (the report still has this problem): "
         "Runbook 'disk-full' was not cited by the Runbook Expert. List only runbooks it cited."
     )

@@ -5,12 +5,16 @@ rootcause investigate [--agent commander|logs|metrics|deploys|runbooks] [--scena
     investigate an incident: the Incident Commander (default) asks the specialists; or run one specialist alone.
     The commander's investigation is saved: run it again to resume an unfinished one or see a finished one.
 rootcause followup "question" [--scenario NAME]       ask about a finished investigation
+rootcause approve [N …] [--reject N] [--edit N FIELD=VALUE] [--reason TEXT] [--scenario NAME]
+    decide on the actions a paused investigation proposed (they run on a simulation, never a real system)
 """
 
 import argparse
+import getpass
 import sys
 from collections.abc import Sequence
 from contextlib import nullcontext
+from datetime import UTC, datetime
 from pathlib import Path
 
 from langchain_core.embeddings import Embeddings
@@ -28,18 +32,22 @@ from rootcause.agents import (
 )
 from rootcause.agents.commander import (
     TITLES,
-    NoInvestigationError,
+    NotReadyError,
     answered,
     ask_about_incident,
+    decide_on_actions,
     report_seen_by_commander,
 )
+from rootcause.agents.remediation import InvalidDecisionError
 from rootcause.agents.resilience import DEFAULT_RESILIENCE, Resilience, describe_error
 from rootcause.config import MissingAPIKeyError, Settings
+from rootcause.connectors.remediation import SimulatedRemediation
 from rootcause.connectors.runbooks import EmbeddingRunbookSource
+from rootcause.domain.remediation import Decision
 from rootcause.llm import build_chat_model, build_embeddings
 from rootcause.logs import configure_logging, get_logger
 from rootcause.persistence import CHECKPOINT_FILE, open_checkpointer
-from rootcause.scenarios import available_scenarios, load_scenario
+from rootcause.scenarios import Scenario, available_scenarios, load_scenario
 from rootcause.tracing import configure_tracing, flush_traces
 
 DEFAULT_SCENARIO = "checkout_db_pool"
@@ -75,7 +83,22 @@ def build_parser() -> argparse.ArgumentParser:
     follow_up.add_argument(
         "--scenario", default=DEFAULT_SCENARIO, choices=available_scenarios(), help="incident the question is about"
     )
-    for sub in (ask, run, follow_up):
+    approve = commands.add_parser("approve", help="decide on the proposed actions of a paused investigation")
+    approve.add_argument("actions", nargs="*", type=int, metavar="N", help="numbers of the actions to approve")
+    approve.add_argument("--reject", action="append", type=int, default=[], metavar="N", help="reject action N")
+    approve.add_argument(
+        "--edit",
+        action="append",
+        nargs=2,
+        default=[],
+        metavar=("N", "FIELD=VALUE"),
+        help="approve action N with a change, e.g. --edit 1 to_version=v2.13.2 (fields: to_version, replicas)",
+    )
+    approve.add_argument("--reason", help="why (kept with the decisions)")
+    approve.add_argument(
+        "--scenario", default=DEFAULT_SCENARIO, choices=available_scenarios(), help="incident the actions are for"
+    )
+    for sub in (ask, run, follow_up, approve):
         sub.add_argument(
             "--log-level",
             choices=["OFF", "DEBUG", "INFO", "WARNING", "ERROR"],
@@ -126,7 +149,7 @@ def print_commander_steps(investigation: Investigation) -> None:
         print()
 
 
-EXIT_OK, EXIT_NO_REPORT, EXIT_FAILED = 0, 1, 2
+EXIT_OK, EXIT_NO_REPORT, EXIT_FAILED, EXIT_WAITING = 0, 1, 2, 3
 
 ORIGIN_NOTES = {
     "resumed": "Resumed the unfinished investigation of {incident}: finished steps were not run again.",
@@ -181,6 +204,8 @@ def run_investigation(
                 resilience=resilience,
                 checkpointer=checkpointer,
                 fresh=fresh,
+                # actions need a saved thread: the investigation pauses until someone decides on them
+                remediation=_remediation(scenario) if checkpointer else None,
             )
         if result.origin != "new":  # stderr, like the trace id, so --json output stays pure JSON
             print(ORIGIN_NOTES[result.origin].format(incident=scenario.alert.id), file=sys.stderr)
@@ -211,13 +236,94 @@ def run_investigation(
         return EXIT_FAILED if result.error else EXIT_NO_REPORT
     if as_json and result.report is not None:
         print(result.report.model_dump_json(indent=2))
+        if result.awaiting_approval:  # stderr, so --json output stays pure JSON
+            print("Proposed actions are waiting for approval: run without --json to see them.", file=sys.stderr)
     else:
         print(result.answer)
         if agent == "commander":
             print(specialist_summary(result))
             for warning in result.warnings:
                 print(f"Warning (the report still has this problem): {warning}")
-    return EXIT_OK
+            print_actions(result)
+    return EXIT_WAITING if result.awaiting_approval else EXIT_OK
+
+
+def _remediation(scenario: Scenario) -> SimulatedRemediation:
+    """Actions run against a simulation of the scenario's services: no real system is ever changed."""
+    return SimulatedRemediation.from_history(scenario.deploys, until=scenario.alert.fired_at)
+
+
+STATUS_MARKS = {"executed": "✓", "rejected": "✗", "failed": "!"}
+
+
+def print_actions(investigation: Investigation) -> None:
+    """The proposed actions waiting for approval, or what happened to them; and any proposal that was dropped."""
+    for dropped in investigation.dropped_actions:
+        print(f"Dropped (failed the checks, never offered): {dropped}")
+    if investigation.awaiting_approval:
+        print("\nProposed actions (waiting for your approval; nothing has run):")
+        for number, action in enumerate(investigation.proposed_actions, start=1):
+            runbook = f"  [runbook: {action.runbook}]" if action.runbook else ""
+            print(f"  {number}. {action.describe()}\n     why: {action.reason}{runbook}")
+        print(
+            'Decide with: rootcause approve N … --reject N … --reason "…"  '
+            "(approve with a change: --edit N to_version=VERSION or replicas=COUNT)"
+        )
+    elif investigation.action_results:
+        print("\nActions:")
+        for result in investigation.action_results:
+            mark = STATUS_MARKS[result.status]
+            decided = f"{result.decided_by}, {result.decided_at:%Y-%m-%d %H:%M} UTC"
+            print(f"  {mark} {result.number}. {result.action.describe()} ({decided}): {result.detail}")
+    else:  # only called for an investigation with a report
+        print("\nNo remediation actions were proposed.")
+
+
+def decisions_from_args(args: argparse.Namespace, *, by: str, at: datetime) -> list[Decision]:
+    """One decision per action named on the command line. An action given with --edit is approved with the change."""
+    numbered = [*args.actions, *args.reject, *(int(n) for n, _ in args.edit if n.isdigit())]
+    if any(n < 1 for n in numbered):
+        raise InvalidDecisionError("Actions are numbered from 1, as shown under 'Proposed actions'.")
+    edits: dict[int, dict[str, str]] = {}
+    for number, change in args.edit:
+        field_name, _, value = change.partition("=")
+        if not number.isdigit() or not value:
+            raise InvalidDecisionError(
+                "--edit needs an action number and FIELD=VALUE, e.g. --edit 1 to_version=v2.13.2; "
+                f"got {number} {change}."
+            )
+        edits.setdefault(int(number), {})[field_name] = value
+    approved = [n for n in args.actions if n not in edits]
+    decisions = [Decision(action=n, verdict="approve", reason=args.reason, by=by, at=at) for n in approved]
+    decisions += [
+        Decision(action=n, verdict="edit", changes=c, reason=args.reason, by=by, at=at) for n, c in edits.items()
+    ]
+    decisions += [Decision(action=n, verdict="reject", reason=args.reason, by=by, at=at) for n in args.reject]
+    return sorted(decisions, key=lambda d: d.action)
+
+
+def run_approve(
+    model: BaseChatModel, args: argparse.Namespace, *, checkpoint_path: Path, resilience: Resilience
+) -> int:
+    """Resume a paused investigation with the decisions. Exit 0 if nothing failed, 2 if an action failed, 1 if the
+    decisions couldn't be applied (nothing ran)."""
+    scenario = load_scenario(args.scenario)
+    with open_checkpointer(checkpoint_path) as checkpointer:
+        try:
+            decisions = decisions_from_args(args, by=getpass.getuser(), at=datetime.now(UTC))
+            result = decide_on_actions(
+                model,
+                scenario.alert,
+                decisions,
+                checkpointer=checkpointer,
+                remediation=_remediation(scenario),
+                resilience=resilience,
+            )
+        except (NotReadyError, InvalidDecisionError) as error:
+            print(f"error: {error} Nothing was run.", file=sys.stderr)
+            return EXIT_NO_REPORT
+    print_actions(result)
+    return EXIT_FAILED if any(r.status == "failed" for r in result.action_results) else EXIT_OK
 
 
 def specialist_summary(investigation: Investigation) -> str:
@@ -237,7 +343,7 @@ def run_follow_up(
     with open_checkpointer(checkpoint_path) as checkpointer:
         try:
             answered = ask_about_incident(model, alert, question, checkpointer=checkpointer, resilience=resilience)
-        except NoInvestigationError as error:
+        except NotReadyError as error:
             print(f"error: {error}", file=sys.stderr)
             return EXIT_NO_REPORT
     print(answered.answer)
@@ -278,6 +384,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 checkpoint_path=checkpoint_path,
                 fresh=args.fresh,
             )
+        if args.command == "approve":
+            return run_approve(model, args, checkpoint_path=checkpoint_path, resilience=resilience)
         if args.command == "followup":
             return run_follow_up(
                 model, args.scenario, args.question, checkpoint_path=checkpoint_path, resilience=resilience
