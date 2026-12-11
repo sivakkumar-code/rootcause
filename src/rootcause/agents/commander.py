@@ -41,7 +41,7 @@ import operator
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal, TypedDict
+from typing import Annotated, Any, Literal, TypedDict, cast
 from uuid import UUID
 
 from langchain_core.language_models import BaseChatModel
@@ -55,10 +55,19 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, Send, interrupt
 from pydantic import BaseModel, Field, TypeAdapter
 
-from rootcause.agents.common import Investigation, QuestionAnswer, SpecialistRun, alert_to_message
+from rootcause.agents.common import (
+    MIN_REPORT_CHARS,
+    TITLES,
+    Investigation,
+    QuestionAnswer,
+    SpecialistRun,
+    alert_to_message,
+    answered,
+)
 from rootcause.agents.deploy_historian import review_deploys
 from rootcause.agents.log_analyst import analyze_logs
 from rootcause.agents.metrics_analyst import analyze_metrics
+from rootcause.agents.progress import progress_events
 from rootcause.agents.remediation import PROPOSE_TASK, check_action, check_decisions, run_actions
 from rootcause.agents.resilience import DEFAULT_RESILIENCE, Resilience, describe_error
 from rootcause.agents.runbook_expert import consult_runbooks
@@ -77,7 +86,6 @@ from rootcause.errors import RootCauseError
 from rootcause.logs import get_logger
 from rootcause.tools.logs import shorten
 
-MIN_REPORT_CHARS = 20  # shorter specialist answers are treated as "no usable answer"
 MAX_FOLLOW_UP_ROUNDS = 2
 MAX_FOLLOW_UPS_PER_ROUND = 3
 MAX_REPORT_ATTEMPTS = 2
@@ -163,12 +171,6 @@ SPECIALIST_NAMES: dict[EvidenceSource | Literal["runbooks"], str] = {
     "deploys": "ask_deploy_historian",
     "runbooks": "ask_runbook_expert",
 }
-TITLES = {
-    "ask_log_analyst": "Log Analyst",
-    "ask_metrics_analyst": "Metrics Analyst",
-    "ask_deploy_historian": "Deploy Historian",
-    "ask_runbook_expert": "Runbook Expert",
-}
 
 
 class CommanderState(TypedDict, total=False):
@@ -196,11 +198,6 @@ class _Question(TypedDict):
 
 
 # ---------- what the model sees ----------
-
-
-def answered(run: SpecialistRun) -> bool:
-    """Did the specialist give a usable answer?"""
-    return run.investigation is not None and len(run.investigation.answer.strip()) >= MIN_REPORT_CHARS
 
 
 def report_seen_by_commander(run: SpecialistRun) -> str:
@@ -613,8 +610,12 @@ def investigate_incident(
     checkpointer: BaseCheckpointSaver[str] | None = None,
     fresh: bool = False,
     remediation: RemediationTarget | None = None,
+    on_progress: Callable[[dict[str, Any]], None] | None = None,
 ) -> Investigation:
     """Run the Incident Commander on one alert.
+
+    `on_progress` is called with each progress event (see agents/progress.py) as the investigation goes; an error
+    in it is logged and never stops the investigation.
 
     With a `remediation` target (and a checkpointer), a report is followed by proposed actions, and the
     investigation pauses until a person decides on them (`decide_on_actions`); `awaiting_approval` is then True.
@@ -684,10 +685,14 @@ def investigate_incident(
     # stream the state after every step, so a failure still returns the specialist runs finished before it
     state: dict[str, Any] = {}
     try:
-        for latest in commander.stream(
-            None if origin == "resumed" else {}, _run_config(alert, run, run_id), stream_mode="values"
+        for mode, chunk in commander.stream(
+            None if origin == "resumed" else {}, _run_config(alert, run, run_id), stream_mode=["updates", "values"]
         ):
-            state = latest
+            data = cast(dict[str, Any], chunk)  # measured: a dict in both modes (LangGraph's types are looser)
+            if mode == "values":
+                state = data
+            elif on_progress is not None:
+                _report_progress(on_progress, data, run)
     except Exception as error:  # a provider error that survived the retries, an invalid plan, or a bug
         log.error("investigation.error", extra={"investigation_id": run.investigation_id}, exc_info=True)
         description = describe_error(error)
@@ -705,6 +710,29 @@ def investigate_incident(
         )
     result = _result(state, run, origin=origin, awaiting="__interrupt__" in state)
     return finish("report" if result.report else "no_report", result)
+
+
+def _report_progress(on_progress: Callable[[dict[str, Any]], None], update: dict[str, Any], run: _Run) -> None:
+    for event in progress_events(update):
+        try:
+            on_progress(event)
+        except Exception:  # a client that went away must not stop the investigation
+            get_logger().warning("progress.failed", extra={"investigation_id": run.investigation_id}, exc_info=True)
+
+
+def load_investigation(
+    model: BaseChatModel, alert: Alert, *, checkpointer: BaseCheckpointSaver[str]
+) -> Investigation | None:
+    """The saved investigation of the incident as it is now (finished, waiting for approval, or stopped halfway),
+    or None if there is none. Runs nothing and calls no model."""
+    run = _Run(investigation_id="", incident_id=alert.id)
+    commander = _build_commander(
+        model, alert, specialists={}, runbooks=None, resilience=DEFAULT_RESILIENCE, checkpointer=checkpointer, run=run
+    )
+    snapshot = commander.get_state(_thread(alert))
+    if not snapshot.values:
+        return None
+    return _result(snapshot.values, run, origin="stored", awaiting=bool(snapshot.interrupts))
 
 
 def _result(
@@ -734,9 +762,9 @@ def _result(
     )
 
 
-FOLLOW_UP_TASK = """Answer the question about this investigation, using only the specialist reports, the report and \
-the earlier answers above. If they don't answer it, say so plainly, and say which specialist could find out. \
-Don't take actions."""
+FOLLOW_UP_TASK = """Answer the question about this investigation, using only the specialist reports, the report, \
+the actions and the earlier answers above. If they don't answer it, say so plainly, and say which specialist \
+could find out. Don't take actions."""
 
 
 def _follow_up_messages(alert: Alert, state: CommanderState, question: str) -> list[BaseMessage]:
@@ -747,9 +775,22 @@ def _follow_up_messages(alert: Alert, state: CommanderState, question: str) -> l
         HumanMessage(
             f"{alert_to_message(alert)}\n\n# Specialist reports\n\n{_reports_text(state.get('runs', []))}\n\n"
             f"# The report\n\n{render_report(report) if report else 'No report was written.'}\n\n"
+            f"# Actions\n\n{_actions_text(state)}\n\n"
             f"# Earlier questions\n\n{earlier}\n\n# Question\n\n{question}\n\n# Your task\n{FOLLOW_UP_TASK}"
         ),
     ]
+
+
+def _actions_text(state: CommanderState) -> str:
+    """What was done about the incident: each decided action and its result, and proposals that were dropped.
+    (Found in step 14: without this, "which version did we roll back to?" couldn't be answered.)"""
+    lines = [
+        f"- {r.number}. {r.action.describe()}: {r.status} (decided by {r.decided_by}, "
+        f"{r.decided_at:%Y-%m-%d %H:%M} UTC): {r.detail}"
+        for r in state.get("action_results", [])
+    ]
+    lines += [f"- {dropped}" for dropped in state.get("proposal_problems", [])]
+    return "\n".join(lines) or "None."
 
 
 def ask_about_incident(

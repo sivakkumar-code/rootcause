@@ -19,6 +19,7 @@ from rootcause.connectors.fixtures import (
     FixtureLogSource,
     FixtureMetricSource,
 )
+from rootcause.connectors.remediation import SimulatedRemediation
 from rootcause.connectors.runbooks import runbook_from_markdown
 from rootcause.domain.models import Alert, Deploy, LogLine, MetricSeries, Runbook
 
@@ -41,6 +42,11 @@ class Scenario:
     metrics: MetricSource
     deploys: DeploySource
     runbooks: tuple[Runbook, ...]
+
+    def remediation(self) -> SimulatedRemediation:
+        """Where approved actions run for this incident: a simulation of its services (versions from the deploy
+        history of the 30 days before the alert). No real system is ever changed."""
+        return SimulatedRemediation.from_history(self.deploys, until=self.alert.fired_at)
 
 
 def available_scenarios() -> list[str]:

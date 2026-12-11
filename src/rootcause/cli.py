@@ -5,6 +5,7 @@ rootcause investigate [--agent commander|logs|metrics|deploys|runbooks] [--scena
     investigate an incident: the Incident Commander (default) asks the specialists; or run one specialist alone.
     The commander's investigation is saved: run it again to resume an unfinished one or see a finished one.
 rootcause followup "question" [--scenario NAME]       ask about a finished investigation
+rootcause serve [--host HOST] [--port PORT]           the HTTP API (see rootcause/api/app.py)
 rootcause approve [N …] [--reject N] [--edit N FIELD=VALUE] [--reason TEXT] [--scenario NAME]
     decide on the actions a paused investigation proposed (they run on a simulation, never a real system)
 """
@@ -17,6 +18,7 @@ from contextlib import nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 
+import uvicorn
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, ToolMessage
@@ -31,15 +33,16 @@ from rootcause.agents import (
     review_deploys,
 )
 from rootcause.agents.commander import (
-    TITLES,
     NotReadyError,
-    answered,
     ask_about_incident,
     decide_on_actions,
     report_seen_by_commander,
 )
+from rootcause.agents.common import TITLES, answered
 from rootcause.agents.remediation import InvalidDecisionError
 from rootcause.agents.resilience import DEFAULT_RESILIENCE, Resilience, describe_error
+from rootcause.api import create_app
+from rootcause.api.auth import ApiKeyConfigError
 from rootcause.config import MissingAPIKeyError, Settings
 from rootcause.connectors.remediation import SimulatedRemediation
 from rootcause.connectors.runbooks import EmbeddingRunbookSource
@@ -98,7 +101,10 @@ def build_parser() -> argparse.ArgumentParser:
     approve.add_argument(
         "--scenario", default=DEFAULT_SCENARIO, choices=available_scenarios(), help="incident the actions are for"
     )
-    for sub in (ask, run, follow_up, approve):
+    serve = commands.add_parser("serve", help="run the HTTP API (needs ROOTCAUSE_API_KEYS)")
+    serve.add_argument("--host", default="127.0.0.1", help="address to listen on (default: this machine only)")
+    serve.add_argument("--port", type=int, default=8000, help="port to listen on (default: 8000)")
+    for sub in (ask, run, follow_up, approve, serve):
         sub.add_argument(
             "--log-level",
             choices=["OFF", "DEBUG", "INFO", "WARNING", "ERROR"],
@@ -250,7 +256,7 @@ def run_investigation(
 
 def _remediation(scenario: Scenario) -> SimulatedRemediation:
     """Actions run against a simulation of the scenario's services: no real system is ever changed."""
-    return SimulatedRemediation.from_history(scenario.deploys, until=scenario.alert.fired_at)
+    return scenario.remediation()
 
 
 STATUS_MARKS = {"executed": "✓", "rejected": "✗", "failed": "!"}
@@ -350,6 +356,19 @@ def run_follow_up(
     return EXIT_OK
 
 
+def run_serve(settings: Settings, model: BaseChatModel, embeddings: Embeddings, *, host: str, port: int) -> int:
+    """Run the HTTP API until stopped (Ctrl+C). Exit 1 if the API keys are missing or invalid."""
+    try:
+        app = create_app(settings, model=model, embeddings=embeddings)
+    except ApiKeyConfigError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_NO_REPORT
+    print(f"RootCause API on http://{host}:{port} (docs: /docs). Stop with Ctrl+C.", file=sys.stderr)
+    # uvicorn's own access log is off: RootCause logs each request as JSON (api.request), with its request id
+    uvicorn.run(app, host=host, port=port, log_level="warning", access_log=False)
+    return EXIT_OK
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     settings = Settings()
@@ -359,7 +378,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         tracing = configure_tracing(settings)
         model = build_chat_model(settings)
         # only investigations search runbooks; building it makes no network call
-        embeddings = build_embeddings(settings) if args.command == "investigate" else None
+        embeddings = build_embeddings(settings) if args.command in ("investigate", "serve") else None
     except MissingAPIKeyError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
@@ -371,6 +390,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     try:
         checkpoint_path = settings.data_dir / CHECKPOINT_FILE
+        if args.command == "serve" and embeddings is not None:
+            return run_serve(settings, model, embeddings, host=args.host, port=args.port)
         if embeddings is not None:  # the investigate command
             return run_investigation(
                 model,

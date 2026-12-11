@@ -69,6 +69,23 @@ cp .env.example .env            # add your Gemini key from https://aistudio.goog
 .venv/bin/rootcause approve 1 --reject 2 --reason "…"     # decide on proposed actions (simulated, never real)
 ```
 
+### HTTP API
+
+```bash
+export ROOTCAUSE_API_KEYS="ops:$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+.venv/bin/rootcause serve                 # http://127.0.0.1:8000, interactive docs at /docs
+
+KEY=…   # the part after "ops:"
+curl -N -X POST -H "X-API-Key: $KEY" http://127.0.0.1:8000/v1/incidents/checkout_db_pool/investigation
+curl -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+     -d '{"decisions": [{"action": 1, "verdict": "approve"}]}' \
+     http://127.0.0.1:8000/v1/incidents/checkout_db_pool/approval
+```
+
+The investigation streams its progress as Server-Sent Events (`progress` events, then one `result` or `error`).
+Every `/v1` route needs a key (`X-API-Key`); the key's name is recorded as who decided on actions. Errors are JSON
+(`{"error": {"code", "message", "request_id"}}`) with the matching status code; `/health` and `/ready` need no key.
+
 ### Tracing (optional)
 
 Set `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` (see `.env.example`) to send each investigation to
@@ -109,3 +126,4 @@ needs no API keys.
 | ✅ 11 | Incident Commander rebuilt as an explicit LangGraph `StateGraph`: fixed stages (plan → 3 specialists in parallel → assess, with up to 2 rounds of follow-ups → Runbook Expert, always → report → code check); the check sends a report back once if its evidence cites a specialist that gave no answer or a runbook the Runbook Expert didn't cite; retries per stage; `--show-steps` prints each round |
 | ✅ 12 | Saved investigations: a LangGraph SQLite checkpointer, one thread per incident; an unfinished investigation resumes without re-running finished steps, a finished one is shown from storage (no model calls, `--fresh` starts over); `rootcause followup` answers questions from the saved record and keeps them; only listed types can be loaded back |
 | ✅ 13 | Human approval: after the report the commander proposes up to 3 actions (rollback, scale, restart); code checks each (known service, a rollback only to an earlier version from the deploy history) and sends problems back once; the investigation pauses (`interrupt()`, exit code 3) until `rootcause approve` approves, edits or rejects every action; only approved actions run, on a simulated target, with who and when recorded |
+| ✅ 14 | HTTP API (FastAPI): the investigation streams its progress live (Server-Sent Events); read a saved investigation, ask follow-ups, approve actions; named API keys; JSON errors with the right status codes and a request id, never a traceback; request time limits; one operation per incident at a time; `/health`, `/ready`; `rootcause serve` |

@@ -506,3 +506,28 @@ def test_cli_followup_while_waiting_says_to_decide_first(
     assert capsys.readouterr().err == (
         "error: incident alrt-7731 has actions waiting for approval. Decide on them first with `rootcause approve`.\n"
     )
+
+
+def test_follow_ups_know_what_was_done(db: Path) -> None:
+    """Found in step 14's real run: a follow-up couldn't say which version was rolled back to."""
+    remediation = target()
+    investigate(proposing(actions_call(ROLLBACK, RESTART)), db, remediation)
+    with open_checkpointer(db) as checkpointer:
+        decide_on_actions(
+            TeamChatModel(),
+            SCENARIO.alert,
+            [decide(1), decide(2, "reject", reason="payments is healthy")],
+            checkpointer=checkpointer,
+            remediation=remediation,
+        )
+        team = TeamChatModel(commander=[AIMessage("To v2.13.2.")])
+        ask_about_incident(team, SCENARIO.alert, "Which version did we roll back to?", checkpointer=checkpointer)
+
+    asked = team.received["commander"][0][1].text
+    assert (
+        "# Actions\n\n"
+        "- 1. rollback checkout-api to v2.13.2: executed (decided by siva, 2026-11-18 15:30 UTC): Simulated: rolled "
+        "back checkout-api from v2.14.0 to v2.13.2 (no real system was changed).\n"
+        "- 2. restart payments-api: rejected (decided by siva, 2026-11-18 15:30 UTC): rejected: payments is healthy"
+        "\n\n# Earlier questions"
+    ) in asked

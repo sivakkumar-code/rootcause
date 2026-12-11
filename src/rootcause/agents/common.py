@@ -10,6 +10,14 @@ from rootcause.domain.models import Alert
 from rootcause.domain.remediation import ActionResult, RemediationAction
 from rootcause.domain.report import IncidentReport
 
+MIN_REPORT_CHARS = 20  # shorter specialist answers are treated as "no usable answer"
+TITLES = {
+    "ask_log_analyst": "Log Analyst",
+    "ask_metrics_analyst": "Metrics Analyst",
+    "ask_deploy_historian": "Deploy Historian",
+    "ask_runbook_expert": "Runbook Expert",
+}
+
 
 @dataclass(frozen=True)
 class SpecialistRun:
@@ -95,3 +103,8 @@ def run_agent(
     result = agent.invoke({"messages": [HumanMessage(text)]}, {"recursion_limit": max_steps})
     messages: list[AnyMessage] = result["messages"]
     return Investigation(answer=messages[-1].text, messages=messages)
+
+
+def answered(run: SpecialistRun) -> bool:
+    """Did the specialist give a usable answer?"""
+    return run.investigation is not None and len(run.investigation.answer.strip()) >= MIN_REPORT_CHARS

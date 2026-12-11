@@ -47,6 +47,17 @@ class Settings(BaseSettings):
     langsmith_project: str = Field(default="rootcause", min_length=1, validation_alias="LANGSMITH_PROJECT")
     langsmith_endpoint: str | None = Field(default=None, validation_alias="LANGSMITH_ENDPOINT")
 
+    # The HTTP API (step 14). Keys are named, "name:key,name:key", e.g. "ops:<random key>"; the name is who decided
+    # on actions. No keys: the API won't start.
+    api_keys: SecretStr | None = Field(default=None, validation_alias="ROOTCAUSE_API_KEYS")
+    # questions and approvals; an investigation streams its progress, so it has its own, longer limit
+    api_request_timeout_seconds: float = Field(
+        default=120, gt=0, validation_alias="ROOTCAUSE_API_REQUEST_TIMEOUT_SECONDS"
+    )
+    api_investigation_timeout_seconds: float = Field(
+        default=900, gt=0, validation_alias="ROOTCAUSE_API_INVESTIGATION_TIMEOUT_SECONDS"
+    )
+
     # OFF by default in the terminal: people see the report or a one-line error, never log lines or tracebacks
     log_level: Literal["OFF", "DEBUG", "INFO", "WARNING", "ERROR"] = Field(
         default="OFF", validation_alias="ROOTCAUSE_LOG_LEVEL"
