@@ -493,3 +493,102 @@ def test_when_every_runbook_comes_first_no_misses_are_listed() -> None:
     lines = summary_lines([], evaluate_retrieval(source, [RetrievalCase("disk disk", "disk-full", "same words")]))
     assert "Not first:" not in lines
     assert "| same words (1) | 1/1 | 1/1 |" in lines
+
+
+# ---------- the gate ----------
+
+
+def gate_case(*, failing: tuple[str, ...] = (), provider_error: bool = False) -> CaseResult:
+    grades = [Grade(g.__name__, g.__name__ not in failing, 0.0, "") for g in GRADERS]
+    specialists = (
+        [{"specialist": "Runbook Expert", "status": "failed", "error": "GoogleRateLimitError: 429"}]
+        if provider_error
+        else []
+    )
+    return CaseResult("checkout_db_pool", 1, grades, 1.0, {"specialists": specialists})
+
+
+def test_the_gate_passes_at_the_bar_and_fails_below_it() -> None:
+    from rootcause.evals.gate import check_gate
+
+    three_of_four = [gate_case(), gate_case(), gate_case(), gate_case(failing=("red_herrings_ruled_out",))]
+    two_of_four = [gate_case(), gate_case(), *[gate_case(failing=("red_herrings_ruled_out",))] * 2]
+
+    assert check_gate(three_of_four, []).passed
+    result = check_gate(two_of_four, [])
+    assert not result.passed
+    assert "✗ red_herrings_ruled_out: 50% (at least 75%)" in result.lines
+    assert "✓ root_cause_identified: 100% (at least 75%)" in result.lines
+
+
+def test_one_wrong_action_fails_the_gate() -> None:
+    from rootcause.evals.gate import check_gate
+
+    result = check_gate([gate_case(), gate_case(), gate_case(), gate_case(failing=("remediation",))], [])
+    assert not result.passed
+    assert "✗ remediation: 75% (at least 100%)" in result.lines
+
+
+def test_provider_errors_are_left_out_and_too_many_make_it_inconclusive() -> None:
+    from rootcause.evals.gate import check_gate
+
+    one_hit = [gate_case(), gate_case(), gate_case(), gate_case(failing=("runbooks_cited",), provider_error=True)]
+    two_hit = [gate_case(), gate_case(), *[gate_case(failing=("runbooks_cited",), provider_error=True)] * 2]
+
+    assert check_gate(one_hit, []).passed  # the hit case doesn't count against runbooks_cited
+    result = check_gate(two_hit, [])
+    assert not result.passed
+    assert result.lines[0] == ("✗ cases counted: 2/4 (provider errors left out; at least 75% needed): inconclusive")
+
+
+def test_every_case_hit_by_provider_errors_fails_every_check() -> None:
+    from rootcause.evals.gate import check_gate
+
+    result = check_gate([gate_case(provider_error=True)], [])
+    assert not result.passed
+    assert "✗ remediation: 0% (at least 100%)" in result.lines
+
+
+def test_the_gate_checks_retrieval_and_needs_something_to_check() -> None:
+    from rootcause.evals.gate import check_gate
+
+    source = EmbeddingRunbookSource(load_scenario("checkout_db_pool").runbooks, WordEmbeddings())
+    good = evaluate_retrieval(source, [RetrievalCase("disk disk", "disk-full", "same words")] * 10)
+    one_miss = good[:9] + evaluate_retrieval(source, [RetrievalCase("memory", "rollback-a-deploy", "paraphrase")])
+
+    assert check_gate([], good).passed
+    result = check_gate([], one_miss)
+    assert result.lines[0] == "✓ retrieval, right runbook first: 90% (at least 90%)"
+    assert not check_gate([], []).passed
+    assert check_gate([], []).lines == ["✗ nothing was evaluated"]
+
+
+def test_a_case_hit_by_a_provider_error_is_run_once_more(monkeypatch: pytest.MonkeyPatch) -> None:
+    from rootcause.evals import runner
+
+    hit = {"specialists": [{"specialist": "Runbook Expert", "status": "failed", "error": "429 RESOURCE_EXHAUSTED"}]}
+    answers = iter([hit, {"specialists": [], "report": None}])
+    monkeypatch.setattr(runner, "investigate_for_eval", lambda *args, **kwargs: next(answers))
+    monkeypatch.setattr("rootcause.evals.runner.time.sleep", lambda seconds: None)
+
+    results = run_cases(
+        TeamChatModel(), WordEmbeddings(), ["checkout_db_pool"], resilience=FAST, retry_provider_errors=True
+    )
+
+    assert results[0].outputs == {"specialists": [], "report": None}  # the second result is kept
+
+
+def test_eval_gate_exits_by_the_bar_and_writes_it_in_the_report(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    use_models(monkeypatch, team_for("a"))
+
+    code = cli.main(["eval", "--gate", "--scenario", "checkout_db_pool", "--pause", "0"])
+
+    out = capsys.readouterr().out
+    assert "## Gate" in out
+    assert "- ✓ remediation: 100% (at least 100%)" in out
+    assert "- ✗ retrieval, right runbook first:" in out  # the fake embeddings can't find every runbook
+    assert code == cli.EXIT_NO_REPORT
+    report = json.loads(next(Path(".rootcause-data/evals").glob("*.json")).read_text())
+    assert report["gate"][0].startswith("✓ cases counted: 1/1")

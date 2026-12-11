@@ -75,10 +75,14 @@ def run_cases(
     resilience: Resilience,
     on_case: Callable[[CaseResult], None] | None = None,
     pause_seconds: float = 0.0,
+    retry_provider_errors: bool = False,
 ) -> list[CaseResult]:
     """Investigate and grade every scenario `repeat` times, one after another, waiting `pause_seconds` between
     cases. Measured in step 15: four investigations back to back (about 20 model calls in 70 s each) went over
-    the free tier's 15 requests a minute, and a specialist failed after its retries."""
+    the free tier's 15 requests a minute, and a specialist failed after its retries.
+
+    With `retry_provider_errors`, a case that a provider error cost a specialist is run once more (after the pause);
+    the second result is kept, whatever it is."""
     results: list[CaseResult] = []
     for repetition in range(1, repeat + 1):
         for scenario in scenarios:
@@ -86,6 +90,10 @@ def run_cases(
                 time.sleep(pause_seconds)
             started = time.perf_counter()
             outputs = investigate_for_eval(model, embeddings, scenario, resilience=resilience)
+            if retry_provider_errors and provider_failures(outputs):
+                time.sleep(pause_seconds)
+                started = time.perf_counter()
+                outputs = investigate_for_eval(model, embeddings, scenario, resilience=resilience)
             case = CaseResult(
                 scenario,
                 repetition,
@@ -162,14 +170,20 @@ def summary_lines(results: Sequence[CaseResult], retrieval: Sequence[RetrievalRe
 
 
 def write_report(
-    results: Sequence[CaseResult], retrieval: Sequence[RetrievalResult], directory: Path, *, model: str
+    results: Sequence[CaseResult],
+    retrieval: Sequence[RetrievalResult],
+    directory: Path,
+    *,
+    model: str,
+    gate: Sequence[str] | None = None,
 ) -> tuple[Path, Path]:
-    """Write <time>.json and <time>.md into `directory`. Returns both paths."""
+    """Write <time>.json and <time>.md into `directory` (with the gate's verdict lines, if given). Returns both."""
     directory.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     data = {
         "model": model,
         "created_at": stamp,
+        "gate": list(gate) if gate is not None else None,
         "investigations": [asdict(r) | {"passed": r.passed} for r in results],
         "retrieval": [
             {**asdict(r.case), "found": r.found, "first": r.first, "in_top_3": r.in_top_3} for r in retrieval
@@ -177,5 +191,6 @@ def write_report(
     }
     json_path, markdown_path = directory / f"{stamp}.json", directory / f"{stamp}.md"
     json_path.write_text(json.dumps(data, indent=2) + "\n")
-    markdown_path.write_text("\n".join([*summary_lines(results, retrieval), "", f"Model: {model}"]) + "\n")
+    gate_lines = ["", "## Gate", "", *(f"- {line}" for line in gate)] if gate is not None else []
+    markdown_path.write_text("\n".join([*summary_lines(results, retrieval), *gate_lines, "", f"Model: {model}"]) + "\n")
     return json_path, markdown_path

@@ -1,0 +1,87 @@
+name: Evals
+
+# The real evals (Gemini): the golden incidents, graded against the quality bar in src/rootcause/evals/gate.py.
+# They cost model requests (~80 per incident set, on a free tier), so they run only when something that changes the
+# agents' behaviour changes, or by hand ("Run workflow"). The normal CI (ci.yml) runs on every push regardless.
+on:
+  push:
+    paths:
+      - "src/rootcause/agents/**"
+      - "src/rootcause/tools/**"
+      - "src/rootcause/connectors/**"
+      - "src/rootcause/domain/**"
+      - "src/rootcause/evals/**"
+      - "src/rootcause/scenarios/**"
+      - "src/rootcause/llm.py"
+      - "src/rootcause/embeddings.py"
+      - "pyproject.toml"
+      - ".github/workflows/evals.yml"
+  workflow_dispatch:
+    inputs:
+      repeat:
+        description: "Investigations per incident"
+        default: "2"
+        required: true
+
+# One eval at a time across all branches: they share the model provider's rate limit. Queued, not cancelled:
+# a cancelled run would already have spent its requests.
+concurrency:
+  group: evals
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  eval-gate:
+    name: eval-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+      REPEAT: ${{ github.event.inputs.repeat || '2' }}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+
+      - name: Check the Gemini key is set
+        run: |
+          if [ -z "$GOOGLE_API_KEY" ]; then
+            echo "::error::The GOOGLE_API_KEY secret is not set (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      # runbook vectors, embedded once and reused while the runbooks don't change (the cache keeps one file per
+      # embedding model, so a model change embeds again; saves 32 embedding requests per run)
+      - name: Restore the embeddings cache
+        uses: actions/cache@v6
+        with:
+          path: .rootcause-cache
+          key: embeddings-${{ hashFiles('src/rootcause/scenarios/runbooks/*.md') }}
+
+      - name: Run the evals against the quality bar
+        run: rootcause eval --gate --repeat "$REPEAT"
+
+      - name: Add the report to the run summary
+        if: always()
+        run: cat .rootcause-data/evals/*.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "No report was written." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: eval-report
+          path: .rootcause-data/evals/
+          if-no-files-found: ignore

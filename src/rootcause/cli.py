@@ -49,10 +49,11 @@ from rootcause.config import MissingAPIKeyError, Settings
 from rootcause.connectors.remediation import SimulatedRemediation
 from rootcause.connectors.runbooks import EmbeddingRunbookSource
 from rootcause.domain.remediation import Decision
+from rootcause.evals.gate import check_gate
 from rootcause.evals.golden import golden_scenarios
 from rootcause.evals.langsmith_eval import DATASET, run_experiment
 from rootcause.evals.retrieval import evaluate_retrieval
-from rootcause.evals.runner import CaseResult, run_cases, summary_lines, write_report
+from rootcause.evals.runner import CaseResult, run_cases, write_report
 from rootcause.llm import build_chat_model, build_embeddings
 from rootcause.logs import configure_logging, get_logger
 from rootcause.persistence import CHECKPOINT_FILE, open_checkpointer
@@ -123,6 +124,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     evals.add_argument(
         "--langsmith", action="store_true", help="also record a LangSmith experiment (needs a key that can read)"
+    )
+    evals.add_argument(
+        "--gate",
+        action="store_true",
+        help="exit by the quality bar (pass rates, see rootcause/evals/gate.py) instead of 'every check passed'; "
+        "cases hit by a provider error are retried once",
     )
     for sub in (ask, run, follow_up, approve, serve, evals):
         sub.add_argument(
@@ -414,11 +421,16 @@ def run_eval(
                 resilience=resilience,
                 on_case=_print_case,
                 pause_seconds=args.pause,
+                retry_provider_errors=args.gate,
             )
-    lines = summary_lines(results, retrieval)
-    json_path, markdown_path = write_report(results, retrieval, settings.data_dir / "evals", model=settings.model)
-    print("\n".join(lines))
+    gate = check_gate(results, retrieval) if args.gate else None
+    json_path, markdown_path = write_report(
+        results, retrieval, settings.data_dir / "evals", model=settings.model, gate=gate.lines if gate else None
+    )
+    print(markdown_path.read_text().rstrip())
     print(f"\nReport: {markdown_path} (and {json_path.name})")
+    if gate is not None:
+        return EXIT_OK if gate.passed else EXIT_NO_REPORT
     return EXIT_OK if all(r.passed for r in results) and all(r.first for r in retrieval) else EXIT_NO_REPORT
 
 
