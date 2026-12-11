@@ -1,0 +1,13 @@
+{
+  "id": "alrt-9317",
+  "service": "checkout-api",
+  "title": "checkout-api p95 latency 3.1s (threshold 1s for 5m)",
+  "severity": "high",
+  "fired_at": "2026-11-24T02:09:00Z",
+  "description": "The 95th percentile latency of checkout-api has been above 1 second for 5 consecutive minutes.",
+  "labels": {
+    "env": "production",
+    "team": "checkout",
+    "region": "eu-west-1"
+  }
+}

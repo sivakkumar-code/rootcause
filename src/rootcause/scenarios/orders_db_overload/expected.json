@@ -1,0 +1,8 @@
+{
+  "note": "The nightly sales-report batch job runs a full-scan query on postgres-orders from 02:00: database CPU ~97% and connections near the limit. checkout-api's pool fills as a symptom (not the app pool's own fault). The checkout-api deploy at 01:35 (d-2301, footer links) is a red herring. No rollback.",
+  "root_cause_mentions": [["sales-report", "report", "batch"], ["query", "postgres", "database"]],
+  "must_not_blame": ["d-2301", "v2.15.4"],
+  "red_herrings": [["d-2301", "v2.15.4"]],
+  "runbooks": ["database-overload"],
+  "rollback": null
+}

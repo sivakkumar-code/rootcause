@@ -1,0 +1,107 @@
+{"timestamp":"2026-11-20T08:40:30Z","service":"orders-worker","level":"info","message":"Processed 115 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T08:42:30Z","service":"orders-worker","level":"info","message":"Processed 133 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T08:42:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 209ms","attributes":{"trace_id":"28518867a66b0d38","http_status":"201"}}
+{"timestamp":"2026-11-20T08:44:30Z","service":"orders-worker","level":"info","message":"Processed 110 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T08:45:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 186ms","attributes":{"trace_id":"c20ba2c250b601fc","http_status":"201"}}
+{"timestamp":"2026-11-20T08:46:30Z","service":"orders-worker","level":"info","message":"Processed 122 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T08:48:30Z","service":"orders-worker","level":"info","message":"Processed 120 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T08:48:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 175ms","attributes":{"trace_id":"552454f14fab6f3e","http_status":"201"}}
+{"timestamp":"2026-11-20T08:50:30Z","service":"orders-worker","level":"info","message":"Processed 134 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T08:51:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 207ms","attributes":{"trace_id":"ff769e374ddc74c8","http_status":"201"}}
+{"timestamp":"2026-11-20T08:52:30Z","service":"orders-worker","level":"info","message":"Processed 114 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T08:54:30Z","service":"orders-worker","level":"info","message":"Processed 140 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T08:54:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 207ms","attributes":{"trace_id":"d5157e9d7bd55ee6","http_status":"201"}}
+{"timestamp":"2026-11-20T08:56:30Z","service":"orders-worker","level":"info","message":"Processed 138 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T08:57:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 195ms","attributes":{"trace_id":"6bba8d2141c9886e","http_status":"201"}}
+{"timestamp":"2026-11-20T08:58:30Z","service":"orders-worker","level":"info","message":"Processed 117 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:00:30Z","service":"orders-worker","level":"info","message":"Processed 126 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:00:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 206ms","attributes":{"trace_id":"21af214af91acb8d","http_status":"201"}}
+{"timestamp":"2026-11-20T09:02:30Z","service":"orders-worker","level":"info","message":"Processed 111 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:03:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 174ms","attributes":{"trace_id":"8bcce7cd73fdc194","http_status":"201"}}
+{"timestamp":"2026-11-20T09:04:30Z","service":"orders-worker","level":"info","message":"Processed 120 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:06:30Z","service":"orders-worker","level":"info","message":"Processed 112 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:06:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 175ms","attributes":{"trace_id":"1d96ac56a3b00043","http_status":"201"}}
+{"timestamp":"2026-11-20T09:08:30Z","service":"orders-worker","level":"info","message":"Processed 125 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:09:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 170ms","attributes":{"trace_id":"4d1079ab5e320f4a","http_status":"201"}}
+{"timestamp":"2026-11-20T09:09:55Z","service":"orders-worker","level":"info","message":"Received SIGTERM, shutting down","attributes":{}}
+{"timestamp":"2026-11-20T09:10:04Z","service":"orders-worker","level":"info","message":"Starting orders-worker v3.8.0 (catalog_cache=enabled)","attributes":{}}
+{"timestamp":"2026-11-20T09:10:20Z","service":"orders-worker","level":"info","message":"Catalog cache warmed: 18240 products","attributes":{}}
+{"timestamp":"2026-11-20T09:10:30Z","service":"orders-worker","level":"info","message":"Processed 139 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:12:30Z","service":"orders-worker","level":"info","message":"Processed 114 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:12:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 178ms","attributes":{"trace_id":"59ca6ef07f1876d3","http_status":"201"}}
+{"timestamp":"2026-11-20T09:14:30Z","service":"orders-worker","level":"info","message":"Processed 120 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:15:15Z","service":"orders-worker","level":"info","message":"Catalog cache size: 33740 entries","attributes":{}}
+{"timestamp":"2026-11-20T09:15:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 208ms","attributes":{"trace_id":"ada219c60a9efbc1","http_status":"201"}}
+{"timestamp":"2026-11-20T09:16:30Z","service":"orders-worker","level":"info","message":"Processed 124 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:18:30Z","service":"orders-worker","level":"info","message":"Processed 116 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:18:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 182ms","attributes":{"trace_id":"79a2ed17d2e708c8","http_status":"201"}}
+{"timestamp":"2026-11-20T09:20:15Z","service":"orders-worker","level":"info","message":"Catalog cache size: 49240 entries","attributes":{}}
+{"timestamp":"2026-11-20T09:20:30Z","service":"orders-worker","level":"info","message":"Processed 137 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:21:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 199ms","attributes":{"trace_id":"a023ecd532668377","http_status":"201"}}
+{"timestamp":"2026-11-20T09:22:30Z","service":"orders-worker","level":"info","message":"Processed 120 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:24:30Z","service":"orders-worker","level":"info","message":"Processed 135 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:24:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 190ms","attributes":{"trace_id":"e8f51608430ac631","http_status":"201"}}
+{"timestamp":"2026-11-20T09:25:15Z","service":"orders-worker","level":"info","message":"Catalog cache size: 64740 entries","attributes":{}}
+{"timestamp":"2026-11-20T09:26:30Z","service":"orders-worker","level":"info","message":"Processed 127 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:27:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 198ms","attributes":{"trace_id":"e143aa65f21c805c","http_status":"201"}}
+{"timestamp":"2026-11-20T09:28:30Z","service":"orders-worker","level":"info","message":"Processed 133 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:30:15Z","service":"orders-worker","level":"info","message":"Catalog cache size: 80240 entries","attributes":{}}
+{"timestamp":"2026-11-20T09:30:30Z","service":"orders-worker","level":"info","message":"Processed 118 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:30:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 206ms","attributes":{"trace_id":"3372969f7f65d54d","http_status":"201"}}
+{"timestamp":"2026-11-20T09:32:30Z","service":"orders-worker","level":"info","message":"Processed 139 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:33:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 178ms","attributes":{"trace_id":"6f057e9556f55245","http_status":"201"}}
+{"timestamp":"2026-11-20T09:34:30Z","service":"orders-worker","level":"info","message":"Processed 110 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:35:15Z","service":"orders-worker","level":"info","message":"Catalog cache size: 95740 entries","attributes":{}}
+{"timestamp":"2026-11-20T09:36:30Z","service":"orders-worker","level":"info","message":"Processed 113 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:36:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 202ms","attributes":{"trace_id":"402448989f9f6563","http_status":"201"}}
+{"timestamp":"2026-11-20T09:38:30Z","service":"orders-worker","level":"info","message":"Processed 127 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:39:00Z","service":"orders-worker","level":"error","message":"Process killed by the kernel: OOMKilled (exit code 137, memory limit 1024Mi)","attributes":{}}
+{"timestamp":"2026-11-20T09:39:04Z","service":"orders-worker","level":"info","message":"Starting orders-worker v3.8.0 (catalog_cache=enabled)","attributes":{}}
+{"timestamp":"2026-11-20T09:39:08Z","service":"orders-worker","level":"warning","message":"Message redelivered after worker restart: order 425517","attributes":{}}
+{"timestamp":"2026-11-20T09:39:08Z","service":"orders-worker","level":"warning","message":"Message redelivered after worker restart: order 441286","attributes":{}}
+{"timestamp":"2026-11-20T09:39:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 181ms","attributes":{"trace_id":"9a66905a50dd1af0","http_status":"201"}}
+{"timestamp":"2026-11-20T09:40:02Z","service":"checkout-api","level":"info","message":"Starting checkout-api v2.15.3 (payments_timeout=3s)","attributes":{}}
+{"timestamp":"2026-11-20T09:40:30Z","service":"orders-worker","level":"info","message":"Processed 133 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:42:30Z","service":"orders-worker","level":"info","message":"Processed 136 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:42:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 193ms","attributes":{"trace_id":"b467fb8a1d8b8694","http_status":"201"}}
+{"timestamp":"2026-11-20T09:44:15Z","service":"orders-worker","level":"info","message":"Catalog cache size: 33740 entries","attributes":{}}
+{"timestamp":"2026-11-20T09:44:30Z","service":"orders-worker","level":"info","message":"Processed 115 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:45:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 178ms","attributes":{"trace_id":"ae53c374f3952c0b","http_status":"201"}}
+{"timestamp":"2026-11-20T09:46:30Z","service":"orders-worker","level":"info","message":"Processed 129 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:48:30Z","service":"orders-worker","level":"info","message":"Processed 112 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:48:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 210ms","attributes":{"trace_id":"678df63ef088bed0","http_status":"201"}}
+{"timestamp":"2026-11-20T09:49:15Z","service":"orders-worker","level":"info","message":"Catalog cache size: 49240 entries","attributes":{}}
+{"timestamp":"2026-11-20T09:50:30Z","service":"orders-worker","level":"info","message":"Processed 127 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:51:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 191ms","attributes":{"trace_id":"7805ec944d3b8462","http_status":"201"}}
+{"timestamp":"2026-11-20T09:52:30Z","service":"orders-worker","level":"info","message":"Processed 140 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:54:15Z","service":"orders-worker","level":"info","message":"Catalog cache size: 64740 entries","attributes":{}}
+{"timestamp":"2026-11-20T09:54:30Z","service":"orders-worker","level":"info","message":"Processed 129 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:54:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 176ms","attributes":{"trace_id":"3cae11a6bd21a956","http_status":"201"}}
+{"timestamp":"2026-11-20T09:56:30Z","service":"orders-worker","level":"info","message":"Processed 113 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:57:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 180ms","attributes":{"trace_id":"78c55d1f62ca815b","http_status":"201"}}
+{"timestamp":"2026-11-20T09:58:30Z","service":"orders-worker","level":"info","message":"Processed 119 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T09:59:15Z","service":"orders-worker","level":"info","message":"Catalog cache size: 80240 entries","attributes":{}}
+{"timestamp":"2026-11-20T10:00:30Z","service":"orders-worker","level":"info","message":"Processed 115 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T10:00:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 196ms","attributes":{"trace_id":"af3031e2c130620a","http_status":"201"}}
+{"timestamp":"2026-11-20T10:02:30Z","service":"orders-worker","level":"info","message":"Processed 126 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T10:03:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 177ms","attributes":{"trace_id":"9fceb71a0ce6ff6c","http_status":"201"}}
+{"timestamp":"2026-11-20T10:04:15Z","service":"orders-worker","level":"info","message":"Catalog cache size: 95740 entries","attributes":{}}
+{"timestamp":"2026-11-20T10:04:30Z","service":"orders-worker","level":"info","message":"Processed 114 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T10:06:30Z","service":"orders-worker","level":"info","message":"Processed 138 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T10:06:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 189ms","attributes":{"trace_id":"81e1d213c8c87666","http_status":"201"}}
+{"timestamp":"2026-11-20T10:08:00Z","service":"orders-worker","level":"error","message":"Process killed by the kernel: OOMKilled (exit code 137, memory limit 1024Mi)","attributes":{}}
+{"timestamp":"2026-11-20T10:08:04Z","service":"orders-worker","level":"info","message":"Starting orders-worker v3.8.0 (catalog_cache=enabled)","attributes":{}}
+{"timestamp":"2026-11-20T10:08:08Z","service":"orders-worker","level":"warning","message":"Message redelivered after worker restart: order 425687","attributes":{}}
+{"timestamp":"2026-11-20T10:08:08Z","service":"orders-worker","level":"warning","message":"Message redelivered after worker restart: order 489544","attributes":{}}
+{"timestamp":"2026-11-20T10:09:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 176ms","attributes":{"trace_id":"8aa9746638f9c638","http_status":"201"}}
+{"timestamp":"2026-11-20T10:10:30Z","service":"orders-worker","level":"info","message":"Processed 125 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T10:12:30Z","service":"orders-worker","level":"info","message":"Processed 118 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T10:12:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 194ms","attributes":{"trace_id":"26934caccf5418e9","http_status":"201"}}
+{"timestamp":"2026-11-20T10:13:15Z","service":"orders-worker","level":"info","message":"Catalog cache size: 33740 entries","attributes":{}}
+{"timestamp":"2026-11-20T10:14:30Z","service":"orders-worker","level":"info","message":"Processed 112 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T10:15:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 189ms","attributes":{"trace_id":"e92295bc36983b20","http_status":"201"}}
+{"timestamp":"2026-11-20T10:16:30Z","service":"orders-worker","level":"info","message":"Processed 114 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T10:18:15Z","service":"orders-worker","level":"info","message":"Catalog cache size: 49240 entries","attributes":{}}
+{"timestamp":"2026-11-20T10:18:30Z","service":"orders-worker","level":"info","message":"Processed 124 orders in the last 2m","attributes":{}}
+{"timestamp":"2026-11-20T10:18:40Z","service":"checkout-api","level":"info","message":"POST /orders 201 in 190ms","attributes":{"trace_id":"664ba43738a17111","http_status":"201"}}
+{"timestamp":"2026-11-20T10:20:30Z","service":"orders-worker","level":"info","message":"Processed 114 orders in the last 2m","attributes":{}}

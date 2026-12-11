@@ -1,0 +1,38 @@
+[
+  {
+    "id": "d-2091",
+    "service": "orders-worker",
+    "version": "v3.7.4",
+    "deployed_at": "2026-11-18T11:20:00Z",
+    "author": "m.okafor",
+    "change_type": "code",
+    "summary": "Retry failed payment webhooks with backoff"
+  },
+  {
+    "id": "d-2098",
+    "service": "checkout-api",
+    "version": "v2.15.2",
+    "deployed_at": "2026-11-19T16:00:00Z",
+    "author": "j.chen",
+    "change_type": "code",
+    "summary": "Show delivery estimates in the cart"
+  },
+  {
+    "id": "d-2104",
+    "service": "orders-worker",
+    "version": "v3.8.0",
+    "deployed_at": "2026-11-20T09:10:00Z",
+    "author": "m.okafor",
+    "change_type": "code",
+    "summary": "Cache the product catalog in memory to speed up order validation"
+  },
+  {
+    "id": "d-2105",
+    "service": "checkout-api",
+    "version": "v2.15.3",
+    "deployed_at": "2026-11-20T09:40:00Z",
+    "author": "a.rivera",
+    "change_type": "config",
+    "summary": "Raise the HTTP client timeout to payments-api from 2s to 3s"
+  }
+]

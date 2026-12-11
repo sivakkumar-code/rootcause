@@ -6,6 +6,7 @@ rootcause investigate [--agent commander|logs|metrics|deploys|runbooks] [--scena
     The commander's investigation is saved: run it again to resume an unfinished one or see a finished one.
 rootcause followup "question" [--scenario NAME]       ask about a finished investigation
 rootcause serve [--host HOST] [--port PORT]           the HTTP API (see rootcause/api/app.py)
+rootcause eval [--scenario NAME] [--repeat N] [--retrieval-only] [--langsmith]   grade the golden incidents
 rootcause approve [N …] [--reject N] [--edit N FIELD=VALUE] [--reason TEXT] [--scenario NAME]
     decide on the actions a paused investigation proposed (they run on a simulation, never a real system)
 """
@@ -22,6 +23,7 @@ import uvicorn
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, ToolMessage
+from langsmith import Client
 
 from rootcause import __version__
 from rootcause.agents import (
@@ -47,6 +49,10 @@ from rootcause.config import MissingAPIKeyError, Settings
 from rootcause.connectors.remediation import SimulatedRemediation
 from rootcause.connectors.runbooks import EmbeddingRunbookSource
 from rootcause.domain.remediation import Decision
+from rootcause.evals.golden import golden_scenarios
+from rootcause.evals.langsmith_eval import DATASET, run_experiment
+from rootcause.evals.retrieval import evaluate_retrieval
+from rootcause.evals.runner import CaseResult, run_cases, summary_lines, write_report
 from rootcause.llm import build_chat_model, build_embeddings
 from rootcause.logs import configure_logging, get_logger
 from rootcause.persistence import CHECKPOINT_FILE, open_checkpointer
@@ -104,7 +110,21 @@ def build_parser() -> argparse.ArgumentParser:
     serve = commands.add_parser("serve", help="run the HTTP API (needs ROOTCAUSE_API_KEYS)")
     serve.add_argument("--host", default="127.0.0.1", help="address to listen on (default: this machine only)")
     serve.add_argument("--port", type=int, default=8000, help="port to listen on (default: 8000)")
-    for sub in (ask, run, follow_up, approve, serve):
+    evals = commands.add_parser("eval", help="investigate the golden incidents and grade the results")
+    evals.add_argument(
+        "--scenario", action="append", choices=golden_scenarios(), help="only this golden incident (repeatable)"
+    )
+    evals.add_argument("--repeat", type=int, default=1, help="investigate each incident this many times (default 1)")
+    evals.add_argument(
+        "--pause", type=float, default=30, help="seconds to wait between investigations (rate limits; default 30)"
+    )
+    evals.add_argument(
+        "--retrieval-only", action="store_true", help="only the runbook retrieval eval (no investigations)"
+    )
+    evals.add_argument(
+        "--langsmith", action="store_true", help="also record a LangSmith experiment (needs a key that can read)"
+    )
+    for sub in (ask, run, follow_up, approve, serve, evals):
         sub.add_argument(
             "--log-level",
             choices=["OFF", "DEBUG", "INFO", "WARNING", "ERROR"],
@@ -356,6 +376,62 @@ def run_follow_up(
     return EXIT_OK
 
 
+def run_eval(
+    settings: Settings,
+    model: BaseChatModel,
+    embeddings: Embeddings,
+    args: argparse.Namespace,
+    *,
+    resilience: Resilience,
+) -> int:
+    """Run the evals, print the results, write the report. Exit 0 if every check passed, 1 if any failed."""
+    runbooks = EmbeddingRunbookSource(load_scenario(golden_scenarios()[0]).runbooks, embeddings)  # the team's runbooks
+    retrieval = evaluate_retrieval(runbooks)
+    results: list[CaseResult] = []
+    if not args.retrieval_only:
+        scenarios = args.scenario or golden_scenarios()
+        print(f"Investigating {len(scenarios)} golden incident(s) x {args.repeat}, one at a time…", file=sys.stderr)
+        if args.langsmith:
+            client = Client(
+                api_key=settings.require_langsmith_api_key().get_secret_value(), api_url=settings.langsmith_endpoint
+            )
+            experiment, results = run_experiment(
+                client,
+                model,
+                embeddings,
+                scenarios,
+                repeat=args.repeat,
+                resilience=resilience,
+                model_name=settings.model,
+            )
+            print(f"LangSmith experiment: {experiment} (dataset '{DATASET}')", file=sys.stderr)
+        else:
+            results = run_cases(
+                model,
+                embeddings,
+                scenarios,
+                repeat=args.repeat,
+                resilience=resilience,
+                on_case=_print_case,
+                pause_seconds=args.pause,
+            )
+    lines = summary_lines(results, retrieval)
+    json_path, markdown_path = write_report(results, retrieval, settings.data_dir / "evals", model=settings.model)
+    print("\n".join(lines))
+    print(f"\nReport: {markdown_path} (and {json_path.name})")
+    return EXIT_OK if all(r.passed for r in results) and all(r.first for r in retrieval) else EXIT_NO_REPORT
+
+
+def _print_case(case: CaseResult) -> None:
+    failed = [g.name for g in case.grades if not g.passed]
+    passed = len(case.grades) - len(failed)
+    verdict = "all checks passed" if not failed else f"failed: {', '.join(failed)}"
+    print(
+        f"  {case.scenario} (run {case.repetition}): {passed}/{len(case.grades)} in {case.seconds:g} s, {verdict}",
+        file=sys.stderr,
+    )
+
+
 def run_serve(settings: Settings, model: BaseChatModel, embeddings: Embeddings, *, host: str, port: int) -> int:
     """Run the HTTP API until stopped (Ctrl+C). Exit 1 if the API keys are missing or invalid."""
     try:
@@ -378,7 +454,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         tracing = configure_tracing(settings)
         model = build_chat_model(settings)
         # only investigations search runbooks; building it makes no network call
-        embeddings = build_embeddings(settings) if args.command in ("investigate", "serve") else None
+        embeddings = build_embeddings(settings) if args.command in ("investigate", "serve", "eval") else None
     except MissingAPIKeyError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
@@ -390,6 +466,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     try:
         checkpoint_path = settings.data_dir / CHECKPOINT_FILE
+        if args.command == "eval" and embeddings is not None:
+            return run_eval(settings, model, embeddings, args, resilience=resilience)
         if args.command == "serve" and embeddings is not None:
             return run_serve(settings, model, embeddings, host=args.host, port=args.port)
         if embeddings is not None:  # the investigate command

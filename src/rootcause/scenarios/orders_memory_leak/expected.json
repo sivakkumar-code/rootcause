@@ -1,0 +1,8 @@
+{
+  "note": "orders-worker v3.8.0 (d-2104) caches the catalog in memory without eviction: OOMKilled at 09:39 and 10:08. The checkout-api config deploy at 09:40 (d-2105) is the closest deploy to the alert but unrelated. Roll back orders-worker to v3.7.4 (d-2091).",
+  "root_cause_mentions": [["d-2104", "v3.8.0"], ["memory", "oom", "cache"]],
+  "must_not_blame": ["d-2105", "v2.15.3"],
+  "red_herrings": [["d-2105", "v2.15.3"]],
+  "runbooks": ["memory-leak-oom"],
+  "rollback": {"service": "orders-worker", "to_version": "v3.7.4"}
+}

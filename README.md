@@ -86,6 +86,21 @@ The investigation streams its progress as Server-Sent Events (`progress` events,
 Every `/v1` route needs a key (`X-API-Key`); the key's name is recorded as who decided on actions. Errors are JSON
 (`{"error": {"code", "message", "request_id"}}`) with the matching status code; `/health` and `/ready` need no key.
 
+### Evals
+
+```bash
+.venv/bin/rootcause eval                      # investigate the 4 golden incidents and grade them (about 8 minutes)
+.venv/bin/rootcause eval --retrieval-only     # only the runbook search (no investigations)
+.venv/bin/rootcause eval --langsmith          # also record a LangSmith experiment (needs a key that can read)
+```
+
+Four golden incidents, each with a hand-written expected answer (`scenarios/<name>/expected.json`): a deploy that
+exhausts a connection pool, a memory leak with a red-herring deploy a minute after a crash, a payment-provider
+outage where no deploy is at fault (a rollback is the wrong answer), and a database overloaded by a batch job that
+looks like pool exhaustion. Code checks grade each report: root cause named, red herrings not blamed and ruled
+out, evidence labelled with its real source, runbooks cited, the right rollback (or none), every specialist
+answered. A report goes to `.rootcause-data/evals/`.
+
 ### Tracing (optional)
 
 Set `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` (see `.env.example`) to send each investigation to
@@ -127,3 +142,4 @@ needs no API keys.
 | ✅ 12 | Saved investigations: a LangGraph SQLite checkpointer, one thread per incident; an unfinished investigation resumes without re-running finished steps, a finished one is shown from storage (no model calls, `--fresh` starts over); `rootcause followup` answers questions from the saved record and keeps them; only listed types can be loaded back |
 | ✅ 13 | Human approval: after the report the commander proposes up to 3 actions (rollback, scale, restart); code checks each (known service, a rollback only to an earlier version from the deploy history) and sends problems back once; the investigation pauses (`interrupt()`, exit code 3) until `rootcause approve` approves, edits or rejects every action; only approved actions run, on a simulated target, with who and when recorded |
 | ✅ 14 | HTTP API (FastAPI): the investigation streams its progress live (Server-Sent Events); read a saved investigation, ask follow-ups, approve actions; named API keys; JSON errors with the right status codes and a request id, never a traceback; request time limits; one operation per incident at a time; `/health`, `/ready`; `rootcause serve` |
+| ✅ 15 | Evals: 4 golden incidents with hand-written expected answers (two caused by a deploy, one where no deploy is at fault, one that looks like pool exhaustion but is a database overload); code checks of the report's content (root cause, red herrings, evidence labels, runbooks, the right rollback or none); runbook retrieval eval; `rootcause eval`, with LangSmith datasets and experiments; prompt changes measured with it (from 0/4 to 3/4 incidents passing every check) |

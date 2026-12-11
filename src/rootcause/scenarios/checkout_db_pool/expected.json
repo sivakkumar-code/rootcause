@@ -1,0 +1,8 @@
+{
+  "note": "Deploy d-1042 (checkout-api v2.14.0) raised workers 8 → 32 with a pool of 20. The payments-api config deploy and a slow fraud-check call are red herrings. Roll back to v2.13.2 (d-1039).",
+  "root_cause_mentions": [["d-1042", "v2.14.0"], ["pool"]],
+  "must_not_blame": ["d-1041", "v5.3.1", "fraud"],
+  "red_herrings": [["d-1041", "v5.3.1"]],
+  "runbooks": ["db-connection-pool-exhaustion"],
+  "rollback": {"service": "checkout-api", "to_version": "v2.13.2"}
+}

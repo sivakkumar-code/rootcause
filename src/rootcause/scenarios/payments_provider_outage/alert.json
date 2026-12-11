@@ -1,0 +1,13 @@
+{
+  "id": "alrt-9034",
+  "service": "payments-api",
+  "title": "payments-api 5xx error rate 17.6% (threshold 5% for 3m)",
+  "severity": "critical",
+  "fired_at": "2026-11-22T16:07:00Z",
+  "description": "HTTP 5xx responses from payments-api have been above 5% for 3 consecutive minutes.",
+  "labels": {
+    "env": "production",
+    "team": "payments",
+    "region": "eu-west-1"
+  }
+}

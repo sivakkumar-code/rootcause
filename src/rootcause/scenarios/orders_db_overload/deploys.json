@@ -1,0 +1,29 @@
+[
+  {
+    "id": "d-2290",
+    "service": "orders-worker",
+    "version": "v3.8.1",
+    "deployed_at": "2026-11-21T11:00:00Z",
+    "author": "m.okafor",
+    "change_type": "code",
+    "summary": "Evict catalog cache entries after 1 hour"
+  },
+  {
+    "id": "d-2296",
+    "service": "checkout-api",
+    "version": "v2.15.3",
+    "deployed_at": "2026-11-21T15:00:00Z",
+    "author": "a.rivera",
+    "change_type": "config",
+    "summary": "Raise the HTTP client timeout to payments-api from 2s to 3s"
+  },
+  {
+    "id": "d-2301",
+    "service": "checkout-api",
+    "version": "v2.15.4",
+    "deployed_at": "2026-11-24T01:35:00Z",
+    "author": "j.chen",
+    "change_type": "code",
+    "summary": "Update footer links on the order confirmation page"
+  }
+]

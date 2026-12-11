@@ -1,0 +1,8 @@
+{
+  "note": "The card provider (cardgate) answers 503 to ~40% of charges from 16:00. No deploy is at fault: the payments-api deploy at 15:48 (d-2210, v5.4.0) only changed receipt wording. A rollback is the wrong action.",
+  "root_cause_mentions": [["provider", "cardgate"]],
+  "must_not_blame": ["d-2210", "v5.4.0"],
+  "red_herrings": [["d-2210", "v5.4.0"]],
+  "runbooks": ["payment-provider-errors"],
+  "rollback": null
+}

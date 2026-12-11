@@ -24,6 +24,7 @@ from rootcause.agents.progress import progress_events
 from rootcause.api import create_app
 from rootcause.api.auth import ApiKeyConfigError, caller_name, parse_api_keys
 from rootcause.config import Settings
+from rootcause.scenarios import available_scenarios
 
 KEY = "0123456789abcdef-ops"  # fake test keys
 OTHER_KEY = "fedcba9876543210-ci"
@@ -137,7 +138,7 @@ def test_errors_are_json_with_a_request_id() -> None:
     assert unknown.status_code == 404
     assert unknown.json()["error"] == {
         "code": "not_found",
-        "message": "Unknown scenario 'nope'; available: checkout_db_pool.",
+        "message": f"Unknown scenario 'nope'; available: {', '.join(available_scenarios())}.",
         "request_id": unknown.headers["X-Request-ID"],
     }
     assert (no_route.status_code, no_route.json()["error"]["code"]) == (404, "not_found")

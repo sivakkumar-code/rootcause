@@ -108,12 +108,18 @@ Rules:
 - You don't take actions. Recommend next steps; a human decides."""
 
 PLAN_TASK = """Write one clear, specific question for each evidence specialist (logs, metrics, deploys) about this \
-alert. Ask about the time around the alert."""
+alert. Ask about the time around the alert.
+- The alerting service is often a victim, not the cause: ask about it and about what it depends on (its database, \
+the services it calls), not about the alerting service alone.
+- Ask the Deploy Historian about deploys to all services, not only the alerting one."""
 
 ASSESS_TASK = """Compare the reports. A root cause is strong when different kinds of evidence tell the same story \
 with the same timing.
 - If they disagree, or something important is missing, ask follow-up questions: each to the one specialist that \
 can answer it, at most {max_follow_ups}, never one already asked. If the evidence is enough, ask none.
+- A deploy before the problem is a suspect, not proof: check that what it changed explains the symptoms and their \
+timing. If a shared dependency (a database, another service) is unhealthy, find out what is happening inside it \
+(ask about its logs) before blaming the alerting service.
 - Always write the question for the Runbook Expert. It can't see the evidence: give it the symptoms, the suspected \
 cause, the deploy and versions involved, and say what you need from the runbooks."""
 
@@ -123,6 +129,8 @@ REPORT_TASK = """Write the incident report.
 - Evidence may come only from specialists that answered, labelled with its source: logs (Log Analyst), metrics \
 (Metrics Analyst) or deploys (Deploy Historian).
 - Base the next steps on the Runbook Expert's answer, and list only runbook ids it cited.
+- In ruled_out, list every recent deploy and other suspect the evidence brought up that is not the cause, with its \
+id or version and why it is not the cause.
 - Times are UTC, HH:MM or HH:MM:SS."""
 
 

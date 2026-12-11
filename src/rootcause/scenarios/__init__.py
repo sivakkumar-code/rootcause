@@ -1,11 +1,13 @@
-"""Synthetic incidents: a fired alert plus the logs, metrics, deploys and runbooks around it.
+"""Synthetic incidents: a fired alert plus the logs, metrics and deploys around it, and the team's runbooks.
 
 Each scenario is a folder inside this package:
     alert.json      the alert that starts the investigation
     logs.jsonl      one LogLine per line
     metrics.json    a list of MetricSeries
     deploys.json    a list of Deploy
-    runbooks/*.md   runbooks with TOML front matter
+    expected.json   the golden answer the evals grade against (step 15)
+The runbooks belong to the team, not to one incident: every scenario uses the same ones, in runbooks/*.md (TOML
+front matter, then Markdown).
 """
 
 from dataclasses import dataclass
@@ -58,7 +60,7 @@ def load_scenario(name: str) -> Scenario:
         raise ValueError(f"unknown scenario {name!r}; available: {', '.join(available_scenarios())}")
     folder = _ROOT / name
     logs = [LogLine.model_validate_json(line) for line in (folder / "logs.jsonl").read_text().splitlines() if line]
-    runbook_files = sorted((p for p in (folder / "runbooks").iterdir() if p.name.endswith(".md")), key=lambda p: p.name)
+    runbook_files = sorted((p for p in (_ROOT / "runbooks").iterdir() if p.name.endswith(".md")), key=lambda p: p.name)
     return Scenario(
         name=name,
         alert=Alert.model_validate_json((folder / "alert.json").read_text()),

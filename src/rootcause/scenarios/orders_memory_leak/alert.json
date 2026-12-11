@@ -1,0 +1,13 @@
+{
+  "id": "alrt-8812",
+  "service": "orders-worker",
+  "title": "orders-worker restarted 2 times in 31 minutes (OOMKilled)",
+  "severity": "high",
+  "fired_at": "2026-11-20T10:10:00Z",
+  "description": "orders-worker containers were killed for exceeding their memory limit and restarted.",
+  "labels": {
+    "env": "production",
+    "team": "orders",
+    "region": "eu-west-1"
+  }
+}

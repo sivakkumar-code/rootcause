@@ -1,0 +1,84 @@
+{"timestamp":"2026-11-22T15:20:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 118ms","attributes":{"trace_id":"3126b9c3b9d8249e","http_status":"200"}}
+{"timestamp":"2026-11-22T15:22:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 121ms","attributes":{"trace_id":"374ebe5a9ef94bda","http_status":"200"}}
+{"timestamp":"2026-11-22T15:24:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 121ms","attributes":{"trace_id":"52cb26d88899230b","http_status":"200"}}
+{"timestamp":"2026-11-22T15:26:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 123ms","attributes":{"trace_id":"2647cfda4227b76e","http_status":"200"}}
+{"timestamp":"2026-11-22T15:28:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 124ms","attributes":{"trace_id":"0342a992afecb0c5","http_status":"200"}}
+{"timestamp":"2026-11-22T15:30:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 128ms","attributes":{"trace_id":"1776a2b837489279","http_status":"200"}}
+{"timestamp":"2026-11-22T15:32:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 136ms","attributes":{"trace_id":"b169f39811cfad0d","http_status":"200"}}
+{"timestamp":"2026-11-22T15:34:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 137ms","attributes":{"trace_id":"2a52cfb33f9402e0","http_status":"200"}}
+{"timestamp":"2026-11-22T15:36:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 123ms","attributes":{"trace_id":"ae5e5979cb28223a","http_status":"200"}}
+{"timestamp":"2026-11-22T15:38:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 113ms","attributes":{"trace_id":"e3daa4ecdd0bfb3e","http_status":"200"}}
+{"timestamp":"2026-11-22T15:40:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 145ms","attributes":{"trace_id":"41674457e225ff3f","http_status":"200"}}
+{"timestamp":"2026-11-22T15:42:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 117ms","attributes":{"trace_id":"c32e4b9c3f62e1e2","http_status":"200"}}
+{"timestamp":"2026-11-22T15:44:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 148ms","attributes":{"trace_id":"0a7ffc282b7050b9","http_status":"200"}}
+{"timestamp":"2026-11-22T15:46:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 130ms","attributes":{"trace_id":"2253b95b0781f699","http_status":"200"}}
+{"timestamp":"2026-11-22T15:47:54Z","service":"payments-api","level":"info","message":"Received SIGTERM, draining in-flight requests","attributes":{}}
+{"timestamp":"2026-11-22T15:48:05Z","service":"payments-api","level":"info","message":"Starting payments-api v5.4.0 (receipts: wallet wording)","attributes":{}}
+{"timestamp":"2026-11-22T15:48:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 139ms","attributes":{"trace_id":"a8e1d901e2f0219d","http_status":"200"}}
+{"timestamp":"2026-11-22T15:50:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 130ms","attributes":{"trace_id":"6d680822bc66ab63","http_status":"200"}}
+{"timestamp":"2026-11-22T15:52:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 148ms","attributes":{"trace_id":"eb38bd4d2e83eb52","http_status":"200"}}
+{"timestamp":"2026-11-22T15:54:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 127ms","attributes":{"trace_id":"2b2ce729b81e6277","http_status":"200"}}
+{"timestamp":"2026-11-22T15:56:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 123ms","attributes":{"trace_id":"a5427e978815d67b","http_status":"200"}}
+{"timestamp":"2026-11-22T15:58:12Z","service":"payments-api","level":"info","message":"POST /payments 200 in 119ms","attributes":{"trace_id":"b070b86e1035d0a8","http_status":"200"}}
+{"timestamp":"2026-11-22T16:00:03Z","service":"payments-api","level":"warning","message":"Retrying charge with card provider (attempt 2/3)","attributes":{"trace_id":"82fea45b0909103d"}}
+{"timestamp":"2026-11-22T16:00:05Z","service":"payments-api","level":"error","message":"Card provider error: 503 Service Unavailable (provider=cardgate, attempt 3/3)","attributes":{"trace_id":"45a6485e43ab195c"}}
+{"timestamp":"2026-11-22T16:00:06Z","service":"payments-api","level":"error","message":"POST /payments 502 in 2449ms","attributes":{"trace_id":"6bfbcd0692a6a792","http_status":"502"}}
+{"timestamp":"2026-11-22T16:00:09Z","service":"checkout-api","level":"error","message":"Payment failed for order: upstream payments-api returned 502","attributes":{"trace_id":"a29a3414fe11bc0f"}}
+{"timestamp":"2026-11-22T16:00:14Z","service":"payments-api","level":"info","message":"POST /payments 200 in 150ms","attributes":{"trace_id":"e023b67501c2041f","http_status":"200"}}
+{"timestamp":"2026-11-22T16:01:03Z","service":"payments-api","level":"warning","message":"Retrying charge with card provider (attempt 2/3)","attributes":{"trace_id":"37a3b9c7d5dd723d"}}
+{"timestamp":"2026-11-22T16:01:05Z","service":"payments-api","level":"error","message":"Card provider error: 503 Service Unavailable (provider=cardgate, attempt 3/3)","attributes":{"trace_id":"0fab9e337d1ccc4e"}}
+{"timestamp":"2026-11-22T16:01:06Z","service":"payments-api","level":"error","message":"POST /payments 502 in 2398ms","attributes":{"trace_id":"f9c75613428e34a5","http_status":"502"}}
+{"timestamp":"2026-11-22T16:02:03Z","service":"payments-api","level":"warning","message":"Retrying charge with card provider (attempt 2/3)","attributes":{"trace_id":"a2e8a40a0bb979ea"}}
+{"timestamp":"2026-11-22T16:02:05Z","service":"payments-api","level":"error","message":"Card provider error: 503 Service Unavailable (provider=cardgate, attempt 3/3)","attributes":{"trace_id":"23add5640495e26a"}}
+{"timestamp":"2026-11-22T16:02:06Z","service":"payments-api","level":"error","message":"POST /payments 502 in 2398ms","attributes":{"trace_id":"0393a88dcbfe1ff2","http_status":"502"}}
+{"timestamp":"2026-11-22T16:02:09Z","service":"checkout-api","level":"error","message":"Payment failed for order: upstream payments-api returned 502","attributes":{"trace_id":"a55bb78b5a97c5a0"}}
+{"timestamp":"2026-11-22T16:03:03Z","service":"payments-api","level":"warning","message":"Retrying charge with card provider (attempt 2/3)","attributes":{"trace_id":"493fba46537fcb16"}}
+{"timestamp":"2026-11-22T16:03:05Z","service":"payments-api","level":"error","message":"Card provider error: 503 Service Unavailable (provider=cardgate, attempt 3/3)","attributes":{"trace_id":"b7d58034abaac259"}}
+{"timestamp":"2026-11-22T16:03:06Z","service":"payments-api","level":"error","message":"POST /payments 502 in 2458ms","attributes":{"trace_id":"d512ddbc08d36e04","http_status":"502"}}
+{"timestamp":"2026-11-22T16:03:14Z","service":"payments-api","level":"info","message":"POST /payments 200 in 135ms","attributes":{"trace_id":"4ea23adf35399ecf","http_status":"200"}}
+{"timestamp":"2026-11-22T16:04:03Z","service":"payments-api","level":"warning","message":"Retrying charge with card provider (attempt 2/3)","attributes":{"trace_id":"d6a9dfaf9d1d7e9b"}}
+{"timestamp":"2026-11-22T16:04:05Z","service":"payments-api","level":"error","message":"Card provider error: 503 Service Unavailable (provider=cardgate, attempt 3/3)","attributes":{"trace_id":"c08f81396d8e5942"}}
+{"timestamp":"2026-11-22T16:04:06Z","service":"payments-api","level":"error","message":"POST /payments 502 in 2444ms","attributes":{"trace_id":"cf3eb35e325a3b7c","http_status":"502"}}
+{"timestamp":"2026-11-22T16:04:09Z","service":"checkout-api","level":"error","message":"Payment failed for order: upstream payments-api returned 502","attributes":{"trace_id":"85b4966b2bdb5e05"}}
+{"timestamp":"2026-11-22T16:05:03Z","service":"payments-api","level":"warning","message":"Retrying charge with card provider (attempt 2/3)","attributes":{"trace_id":"99a3529ca8259e26"}}
+{"timestamp":"2026-11-22T16:05:05Z","service":"payments-api","level":"error","message":"Card provider error: 503 Service Unavailable (provider=cardgate, attempt 3/3)","attributes":{"trace_id":"d2b5c3e319559cec"}}
+{"timestamp":"2026-11-22T16:05:06Z","service":"payments-api","level":"error","message":"POST /payments 502 in 2454ms","attributes":{"trace_id":"ced4bd9db7d91da5","http_status":"502"}}
+{"timestamp":"2026-11-22T16:06:03Z","service":"payments-api","level":"warning","message":"Retrying charge with card provider (attempt 2/3)","attributes":{"trace_id":"60dcacbd80346dca"}}
+{"timestamp":"2026-11-22T16:06:05Z","service":"payments-api","level":"error","message":"Card provider error: 503 Service Unavailable (provider=cardgate, attempt 3/3)","attributes":{"trace_id":"559ee5f7fbcd3220"}}
+{"timestamp":"2026-11-22T16:06:06Z","service":"payments-api","level":"error","message":"POST /payments 502 in 2392ms","attributes":{"trace_id":"3f6b3ce2b60d4243","http_status":"502"}}
+{"timestamp":"2026-11-22T16:06:09Z","service":"checkout-api","level":"error","message":"Payment failed for order: upstream payments-api returned 502","attributes":{"trace_id":"5ea20a5b25ce4dfa"}}
+{"timestamp":"2026-11-22T16:06:14Z","service":"payments-api","level":"info","message":"POST /payments 200 in 150ms","attributes":{"trace_id":"6cd6395be2992864","http_status":"200"}}
+{"timestamp":"2026-11-22T16:07:03Z","service":"payments-api","level":"warning","message":"Retrying charge with card provider (attempt 2/3)","attributes":{"trace_id":"18a26e4ffda91c6a"}}
+{"timestamp":"2026-11-22T16:07:05Z","service":"payments-api","level":"error","message":"Card provider error: 503 Service Unavailable (provider=cardgate, attempt 3/3)","attributes":{"trace_id":"215b5b89c6a272f9"}}
+{"timestamp":"2026-11-22T16:07:06Z","service":"payments-api","level":"error","message":"POST /payments 502 in 2399ms","attributes":{"trace_id":"8fcc604711ff188e","http_status":"502"}}
+{"timestamp":"2026-11-22T16:08:03Z","service":"payments-api","level":"warning","message":"Retrying charge with card provider (attempt 2/3)","attributes":{"trace_id":"bd0922225963b89d"}}
+{"timestamp":"2026-11-22T16:08:05Z","service":"payments-api","level":"error","message":"Card provider error: 503 Service Unavailable (provider=cardgate, attempt 3/3)","attributes":{"trace_id":"76d686b934c5f478"}}
+{"timestamp":"2026-11-22T16:08:06Z","service":"payments-api","level":"error","message":"POST /payments 502 in 2423ms","attributes":{"trace_id":"17ab95264cfa8b13","http_status":"502"}}
+{"timestamp":"2026-11-22T16:08:09Z","service":"checkout-api","level":"error","message":"Payment failed for order: upstream payments-api returned 502","attributes":{"trace_id":"6d926d95cd40aa32"}}
+{"timestamp":"2026-11-22T16:09:03Z","service":"payments-api","level":"warning","message":"Retrying charge with card provider (attempt 2/3)","attributes":{"trace_id":"2c9a133c044979e9"}}
+{"timestamp":"2026-11-22T16:09:05Z","service":"payments-api","level":"error","message":"Card provider error: 503 Service Unavailable (provider=cardgate, attempt 3/3)","attributes":{"trace_id":"e14bff5f90bef1eb"}}
+{"timestamp":"2026-11-22T16:09:06Z","service":"payments-api","level":"error","message":"POST /payments 502 in 2388ms","attributes":{"trace_id":"093109090611d838","http_status":"502"}}
+{"timestamp":"2026-11-22T16:09:14Z","service":"payments-api","level":"info","message":"POST /payments 200 in 157ms","attributes":{"trace_id":"c72f39c9ed4ceaf0","http_status":"200"}}
+{"timestamp":"2026-11-22T16:10:03Z","service":"payments-api","level":"warning","message":"Retrying charge with card provider (attempt 2/3)","attributes":{"trace_id":"f26b5e2155e635d7"}}
+{"timestamp":"2026-11-22T16:10:05Z","service":"payments-api","level":"error","message":"Card provider error: 503 Service Unavailable (provider=cardgate, attempt 3/3)","attributes":{"trace_id":"a233d9516446a7bd"}}
+{"timestamp":"2026-11-22T16:10:06Z","service":"payments-api","level":"error","message":"POST /payments 502 in 2398ms","attributes":{"trace_id":"4c5cef5e68d4765a","http_status":"502"}}
+{"timestamp":"2026-11-22T16:10:09Z","service":"checkout-api","level":"error","message":"Payment failed for order: upstream payments-api returned 502","attributes":{"trace_id":"87a40d2120aba249"}}
+{"timestamp":"2026-11-22T16:11:03Z","service":"payments-api","level":"warning","message":"Retrying charge with card provider (attempt 2/3)","attributes":{"trace_id":"6681c80b830dfc06"}}
+{"timestamp":"2026-11-22T16:11:05Z","service":"payments-api","level":"error","message":"Card provider error: 503 Service Unavailable (provider=cardgate, attempt 3/3)","attributes":{"trace_id":"bd4afc5bacd4dfd9"}}
+{"timestamp":"2026-11-22T16:11:06Z","service":"payments-api","level":"error","message":"POST /payments 502 in 2402ms","attributes":{"trace_id":"44ce8c9399a3d27a","http_status":"502"}}
+{"timestamp":"2026-11-22T16:12:03Z","service":"payments-api","level":"warning","message":"Retrying charge with card provider (attempt 2/3)","attributes":{"trace_id":"e11f934814cae325"}}
+{"timestamp":"2026-11-22T16:12:05Z","service":"payments-api","level":"error","message":"Card provider error: 503 Service Unavailable (provider=cardgate, attempt 3/3)","attributes":{"trace_id":"7accb6f37c485551"}}
+{"timestamp":"2026-11-22T16:12:06Z","service":"payments-api","level":"error","message":"POST /payments 502 in 2424ms","attributes":{"trace_id":"ed0ea709b74e6b64","http_status":"502"}}
+{"timestamp":"2026-11-22T16:12:09Z","service":"checkout-api","level":"error","message":"Payment failed for order: upstream payments-api returned 502","attributes":{"trace_id":"c7d0097d0df5f4b7"}}
+{"timestamp":"2026-11-22T16:12:14Z","service":"payments-api","level":"info","message":"POST /payments 200 in 143ms","attributes":{"trace_id":"c1c28d8daa42e809","http_status":"200"}}
+{"timestamp":"2026-11-22T16:13:03Z","service":"payments-api","level":"warning","message":"Retrying charge with card provider (attempt 2/3)","attributes":{"trace_id":"e52372426ccca856"}}
+{"timestamp":"2026-11-22T16:13:05Z","service":"payments-api","level":"error","message":"Card provider error: 503 Service Unavailable (provider=cardgate, attempt 3/3)","attributes":{"trace_id":"d5137823e2d8faac"}}
+{"timestamp":"2026-11-22T16:13:06Z","service":"payments-api","level":"error","message":"POST /payments 502 in 2411ms","attributes":{"trace_id":"17fea74c9a38c2f0","http_status":"502"}}
+{"timestamp":"2026-11-22T16:14:03Z","service":"payments-api","level":"warning","message":"Retrying charge with card provider (attempt 2/3)","attributes":{"trace_id":"fb3924a62c1401bc"}}
+{"timestamp":"2026-11-22T16:14:05Z","service":"payments-api","level":"error","message":"Card provider error: 503 Service Unavailable (provider=cardgate, attempt 3/3)","attributes":{"trace_id":"fbb0995289a72ade"}}
+{"timestamp":"2026-11-22T16:14:06Z","service":"payments-api","level":"error","message":"POST /payments 502 in 2398ms","attributes":{"trace_id":"baf8d0f17de43c29","http_status":"502"}}
+{"timestamp":"2026-11-22T16:14:09Z","service":"checkout-api","level":"error","message":"Payment failed for order: upstream payments-api returned 502","attributes":{"trace_id":"bef7cb8f5244b4d9"}}
+{"timestamp":"2026-11-22T16:15:03Z","service":"payments-api","level":"warning","message":"Retrying charge with card provider (attempt 2/3)","attributes":{"trace_id":"600da157bf4135a5"}}
+{"timestamp":"2026-11-22T16:15:05Z","service":"payments-api","level":"error","message":"Card provider error: 503 Service Unavailable (provider=cardgate, attempt 3/3)","attributes":{"trace_id":"509b75c9e5f3904e"}}
+{"timestamp":"2026-11-22T16:15:06Z","service":"payments-api","level":"error","message":"POST /payments 502 in 2455ms","attributes":{"trace_id":"bc4a9b4fcaa387c6","http_status":"502"}}
+{"timestamp":"2026-11-22T16:15:14Z","service":"payments-api","level":"info","message":"POST /payments 200 in 133ms","attributes":{"trace_id":"0fcae78010a48b36","http_status":"200"}}
